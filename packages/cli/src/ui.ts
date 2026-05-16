@@ -164,14 +164,15 @@ function friendlyHint(message: string): string | null {
 }
 
 /** Highlighted success banner for the serve command. */
-export function renderServeBanner(url: string, tokenHint: string): string {
-  const body = [
+export function renderServeBanner(url: string, tokenHint: string, viewerUrl?: string): string {
+  const lines = [
     `${kleur.green("✓")} codegraph mcp listening on ${kleur.cyan(url)}`,
-    "",
-    kleur.dim(tokenHint),
-    kleur.dim("Ctrl-C to stop."),
-  ].join("\n");
-  return boxen(body, {
+  ];
+  if (viewerUrl) {
+    lines.push(`${kleur.green("✓")} graph viewer on          ${kleur.cyan(viewerUrl)}`);
+  }
+  lines.push("", kleur.dim(tokenHint), kleur.dim("Ctrl-C to stop."));
+  return boxen(lines.join("\n"), {
     padding: { top: 0, bottom: 0, left: 2, right: 2 },
     margin: { top: 1, bottom: 1, left: 0, right: 0 },
     borderColor: "green",

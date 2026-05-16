@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { Server as HttpServer } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import express, { type Request, type Response, type NextFunction } from "express";
+import express, { type Request, type Response, type NextFunction, Router } from "express";
 import { registerAllTools } from "./tools/index.js";
+import { registerViewerApiRoutes } from "./viewer-routes.js";
 import type { Logger, ServerConfig, ToolDeps } from "./types.js";
 
 export interface CreateMcpServerOptions {
@@ -26,6 +27,16 @@ export interface StartSseServerOptions {
   deps: ToolDeps;
   config: ServerConfig;
   serverInfo?: { name: string; version: string } | undefined;
+  /**
+   * Absolute path to the directory containing the static viewer HTML/JS/CSS.
+   * When supplied the server exposes:
+   *   GET /viewer         → index.html
+   *   GET /viewer/*       → other static assets
+   *   GET /api/repos      → unauthenticated JSON API
+   *   GET /api/graph      → unauthenticated JSON API
+   * Routes are served WITHOUT bearer-auth (loopback-only server, browser client).
+   */
+  viewerDir?: string | undefined;
 }
 
 export interface StartedSseServer {
@@ -56,6 +67,17 @@ export async function startSseServer(opts: StartSseServerOptions): Promise<Start
   app.get("/healthz", (_req, res) => {
     res.status(200).json({ ok: true });
   });
+
+  // Viewer + public API — registered BEFORE bearer auth (browser-accessible on loopback).
+  if (opts.viewerDir) {
+    const viewerDir = opts.viewerDir;
+    // Serve static assets under /viewer/*
+    app.use("/viewer", express.static(viewerDir, { index: "index.html" }));
+    // Mount the graph API routes
+    const apiRouter = Router();
+    registerViewerApiRoutes(apiRouter, deps.graph);
+    app.use(apiRouter);
+  }
 
   app.use(bearerAuthMiddleware(config.bearerToken, logger));
 

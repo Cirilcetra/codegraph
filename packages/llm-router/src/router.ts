@@ -21,7 +21,7 @@ export async function createLlmRouter(opts: CreateRouterOptions): Promise<LlmRou
   };
 
   const generationModel = await buildGenerationModel(opts.config, env);
-  const embeddingModel = await buildEmbeddingModel(opts.config.embeddings, env);
+  const embeddingModel = await buildEmbeddingModel(opts.config.embeddings, env, opts.config.baseUrl);
 
   async function doEmbed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
@@ -93,8 +93,9 @@ async function buildGenerationModel(
 async function buildEmbeddingModel(
   config: LlmEmbeddingConfig,
   env: NodeJS.ProcessEnv,
+  baseUrl?: string,
 ): Promise<EmbeddingModel<string>> {
-  if (config.provider === "openai") return openaiEmbedding(config, env);
+  if (config.provider === "openai") return openaiEmbedding(config, env, baseUrl);
   if (config.provider === "google") return googleEmbedding(config, env);
   if (config.provider === "ollama") return ollamaEmbedding(config, env);
   if (config.provider === "anthropic") {
@@ -124,9 +125,13 @@ async function openaiText(
 async function openaiEmbedding(
   config: LlmEmbeddingConfig,
   env: NodeJS.ProcessEnv,
+  baseUrl?: string,
 ): Promise<EmbeddingModel<string>> {
   const { createOpenAI } = await import("@ai-sdk/openai");
-  const openai = createOpenAI(env.OPENAI_API_KEY ? { apiKey: env.OPENAI_API_KEY } : {});
+  const openai = createOpenAI({
+    ...(env.OPENAI_API_KEY ? { apiKey: env.OPENAI_API_KEY } : {}),
+    ...(baseUrl ? { baseURL: baseUrl } : {}),
+  });
   return openai.embedding(config.model);
 }
 

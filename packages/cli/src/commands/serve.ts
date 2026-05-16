@@ -1,7 +1,19 @@
+import { dirname, join } from "node:path";
 import { startMcpServer } from "@codegraph/mcp-server";
 import kleur from "kleur";
 import { loadConfig } from "../config-store.js";
 import { makeSpinner, renderServeBanner } from "../ui.js";
+
+/**
+ * Resolve the viewer static assets directory relative to the CLI binary.
+ *
+ * `process.argv[1]` is the running bin file (e.g. `/.../.../dist/bin.js`).
+ * The viewer dir is one level up from `dist/`, i.e. `../viewer` → `viewer/`.
+ */
+function resolveViewerDir(): string {
+  const binDir = dirname(process.argv[1] ?? "");
+  return join(binDir, "..", "viewer");
+}
 
 export interface ServeCommandOptions {
   port?: number;
@@ -65,6 +77,7 @@ export async function runServeCommand(opts: ServeCommandOptions = {}): Promise<v
       ...(opts.port !== undefined ? { port: opts.port } : {}),
       ...(opts.host !== undefined ? { host: opts.host } : {}),
       ...(opts.dbPath !== undefined ? { dbPath: opts.dbPath } : {}),
+      viewerDir: resolveViewerDir(),
     });
     spinner.stop();
   } catch (err) {
@@ -72,10 +85,12 @@ export async function runServeCommand(opts: ServeCommandOptions = {}): Promise<v
     throw err;
   }
 
-  const url = `http://${started.address.host}:${started.address.port}/mcp`;
+  const base = `http://${started.address.host}:${started.address.port}`;
+  const url = `${base}/mcp`;
+  const viewerUrl = `${base}/viewer`;
   const tokenHint =
     "bearer token at ~/.codegraph/config.json (codegraph config show to view)";
-  process.stdout.write(`${renderServeBanner(url, tokenHint)}\n`);
+  process.stdout.write(`${renderServeBanner(url, tokenHint, viewerUrl)}\n`);
 
   const shutdown = async (signal: NodeJS.Signals): Promise<never> => {
     process.stderr.write(`\nshutting down (${signal})...\n`);

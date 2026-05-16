@@ -105,9 +105,24 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
   },
   "local-ollama": {
     mode: "local",
-    generation: { provider: "ollama", model: "qwen2.5-coder:14b" },
+    generation: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
     embeddings: {
       provider: "ollama",
+      model: "nomic-embed-text",
+      dimension: 768,
+    },
+  },
+  /**
+   * Any OpenAI-compatible local server (llama.cpp, LM Studio, vLLM, LocalAI).
+   * `baseUrl` must be set separately in LlmConfig (e.g. http://localhost:8080/v1).
+   * Model names default to common values but should be overridden to match whatever
+   * the user has loaded in their server.
+   */
+  "local-openai-compatible": {
+    mode: "local",
+    generation: { provider: "openai", model: "qwen2.5-coder" },
+    embeddings: {
+      provider: "openai",
       model: "nomic-embed-text",
       dimension: 768,
     },

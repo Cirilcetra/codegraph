@@ -1,13 +1,14 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { confirm, password, select } from "@inquirer/prompts";
+import { confirm, input, password, select } from "@inquirer/prompts";
 import { createLlmRouter, namespaceLabel } from "@codegraph/llm-router";
 import { resolveServerConfig } from "@codegraph/mcp-server";
 import { LLM_PRESETS } from "@codegraph/shared";
 import boxen from "boxen";
 import kleur from "kleur";
 import { configPath, loadConfig, saveConfig } from "../config-store.js";
+import { detectOllama, LOCAL_MODELS } from "../ollama.js";
 import { makeSpinner, printBanner } from "../ui.js";
 
 const TOTAL_STEPS = 6;

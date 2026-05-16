@@ -4,6 +4,7 @@ import { runDoctorCommand } from "./commands/doctor.js";
 import { runIndexCommand, runStatusCommand, runWipeCommand } from "./commands/index.js";
 import { runInitCommand } from "./commands/init.js";
 import { runServeCommand } from "./commands/serve.js";
+import { runViewCommand } from "./commands/view.js";
 import { printBanner } from "./ui.js";
 
 export function buildProgram(): Command {
@@ -60,6 +61,18 @@ export function buildProgram(): Command {
         ...(opts.port !== undefined ? { port: opts.port } : {}),
         ...(opts.host !== undefined ? { host: opts.host } : {}),
         ...(opts.dbPath !== undefined ? { dbPath: opts.dbPath } : {}),
+      });
+    });
+
+  program
+    .command("view")
+    .description("Open the graph viewer in the browser (requires codegraph serve to be running)")
+    .option("--port <port>", "MCP server port to check (default 3748)", (v) => Number(v))
+    .option("--host <host>", "MCP server host (default 127.0.0.1)")
+    .action(async (opts: { port?: number; host?: string }) => {
+      await runViewCommand({
+        ...(opts.port !== undefined ? { port: opts.port } : {}),
+        ...(opts.host !== undefined ? { host: opts.host } : {}),
       });
     });
 

@@ -19,6 +19,11 @@ export interface StartMcpServerOptions {
   dbPath?: string;
   /** Custom deps for tests; if provided, skips loading Phase-1 packages. */
   deps?: Partial<ToolDeps>;
+  /**
+   * Absolute path to the viewer static assets directory.
+   * Forwarded to {@link startSseServer}; enables /viewer and /api/* routes.
+   */
+  viewerDir?: string;
 }
 
 /**
@@ -59,7 +64,7 @@ export async function startMcpServer(
     cacheTtlSeconds: config.cacheTtlSeconds,
     logger,
   };
-  return startSseServer({ deps, config });
+  return startSseServer({ deps, config, viewerDir: options.viewerDir });
 }
 
 /** Dynamic import wrapper around `@codegraph/graph-db`. */

@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CodeGraph Viewer</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d1117;color:#e6edf3}
+#app{display:flex;flex-direction:column;height:100%}
+
+/* ── Toolbar ── */
+#toolbar{
+  display:flex;align-items:center;gap:12px;
+  padding:0 16px;height:52px;flex-shrink:0;
+  background:#161b22;border-bottom:1px solid #30363d;
+  font-size:13px;
+}
+#logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:#58a6ff;white-space:nowrap}
+#logo svg{flex-shrink:0}
+#repo-select{
+  background:#0d1117;border:1px solid #30363d;color:#e6edf3;
+  padding:5px 10px;border-radius:6px;font-size:13px;cursor:pointer;
+  min-width:220px;
+}
+#repo-select:focus{outline:2px solid #58a6ff;border-color:transparent}
+#search{
+  background:#0d1117;border:1px solid #30363d;color:#e6edf3;
+  padding:5px 10px;border-radius:6px;font-size:13px;
+  width:180px;
+}
+#search::placeholder{color:#484f58}
+#search:focus{outline:2px solid #58a6ff;border-color:transparent}
+#filters{display:flex;gap:6px;flex-wrap:wrap;margin-left:4px}
+.filter-btn{
+  padding:3px 9px;border-radius:12px;border:1px solid transparent;
+  font-size:11px;font-weight:600;cursor:pointer;transition:opacity .15s;
+  letter-spacing:.3px;
+}
+.filter-btn.active{opacity:1}
+.filter-btn:not(.active){opacity:.35;filter:grayscale(.4)}
+#stats{margin-left:auto;white-space:nowrap;color:#8b949e;font-size:12px}
+#reset-btn{
+  background:#21262d;border:1px solid #30363d;color:#8b949e;
+  padding:5px 10px;border-radius:6px;font-size:12px;cursor:pointer;
+}
+#reset-btn:hover{color:#e6edf3;border-color:#8b949e}
+
+/* ── Main canvas area ── */
+#main{display:flex;flex:1;overflow:hidden;position:relative}
+#canvas{display:block;flex:1;cursor:grab;touch-action:none}
+#canvas.dragging{cursor:grabbing}
+#canvas.node-drag{cursor:crosshair}
+
+/* ── Detail panel ── */
+#detail{
+  width:280px;flex-shrink:0;
+  background:#161b22;border-left:1px solid #30363d;
+  padding:16px;overflow-y:auto;
+  display:none;
+}
+#detail.visible{display:block}
+#detail h3{font-size:13px;font-weight:700;color:#e6edf3;margin-bottom:12px;word-break:break-all}
+.detail-row{margin-bottom:8px}
+.detail-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#484f58;margin-bottom:2px}
+.detail-value{font-size:12px;color:#8b949e;word-break:break-all}
+.kind-badge{
+  display:inline-block;padding:2px 8px;border-radius:10px;
+  font-size:11px;font-weight:700;letter-spacing:.3px;
+}
+.edge-list{list-style:none;margin-top:4px}
+.edge-list li{
+  font-size:11px;color:#8b949e;padding:3px 0;
+  border-bottom:1px solid #21262d;word-break:break-all;
+}
+.edge-list li:last-child{border-bottom:none}
+.edge-kind{font-size:10px;font-weight:700;margin-right:4px;padding:1px 5px;border-radius:3px}
+
+/* ── Loading overlay ── */
+#overlay{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:#0d1117;gap:14px;
+  transition:opacity .3s;z-index:10;
+}
+#overlay.hidden{opacity:0;pointer-events:none}
+.spinner{
+  width:36px;height:36px;border:3px solid #21262d;border-top-color:#58a6ff;
+  border-radius:50%;animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+#overlay-msg{font-size:14px;color:#8b949e}
+
+/* ── Tooltip ── */
+#tooltip{
+  position:fixed;pointer-events:none;
+  background:#161b22;border:1px solid #30363d;border-radius:6px;
+  padding:6px 10px;font-size:12px;color:#e6edf3;
+  white-space:nowrap;z-index:20;display:none;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <div id="logo">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>
+        <line x1="12" y1="8" x2="5" y2="16"/><line x1="12" y1="8" x2="19" y2="16"/>
+      </svg>
+      CodeGraph
+    </div>
+    <select id="repo-select"><option value="">— select a repo —</option></select>
+    <input id="search" type="search" placeholder="Search symbols…" autocomplete="off">
+    <div id="filters"></div>
+    <span id="stats"></span>
+    <button id="reset-btn" title="Reset view">⟳ Reset</button>
+  </div>
+  <div id="main">
+    <canvas id="canvas"></canvas>
+    <div id="detail">
+      <h3 id="detail-name"></h3>
+      <div class="detail-row"><div class="detail-label">Kind</div><div class="detail-value"><span id="detail-kind" class="kind-badge"></span></div></div>
+      <div class="detail-row"><div class="detail-label">File</div><div class="detail-value" id="detail-path"></div></div>
+      <div class="detail-row"><div class="detail-label">Line</div><div class="detail-value" id="detail-line"></div></div>
+      <div class="detail-row" id="detail-edges-out-row">
+        <div class="detail-label">Outgoing edges</div>
+        <ul class="edge-list" id="detail-edges-out"></ul>
+      </div>
+      <div class="detail-row" id="detail-edges-in-row">
+        <div class="detail-label">Incoming edges</div>
+        <ul class="edge-list" id="detail-edges-in"></ul>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="overlay"><div class="spinner"></div><div id="overlay-msg">Connecting…</div></div>
+<div id="tooltip"></div>
+
+<script>
+// ─────────────────────── Constants ───────────────────────
+const NODE_COLORS = {
+  File:      '#6b7280',
+  Function:  '#3b82f6',
+  Class:     '#8b5cf6',
+  Interface: '#6366f1',
+  Component: '#06b6d4',
+  Route:     '#10b981',
+  Variable:  '#f59e0b',
+};
+const EDGE_COLORS = {
+  IMPORTS:  '#6b7280',
+  CALLS:    '#3b82f6',
+  RENDERS:  '#06b6d4',
+  INHERITS: '#8b5cf6',
+  DEFINES:  '#f59e0b',
+  EXPORTS:  '#10b981',
+};
+const NODE_KINDS   = Object.keys(NODE_COLORS);
+const EDGE_KINDS   = Object.keys(EDGE_COLORS);
+const NODE_RADIUS  = 7;
+const LABEL_CUTOFF = 0.5; // hide labels below this zoom
+
+// ─────────────────────── State ───────────────────────────
+const state = {
+  nodes: [],           // {id,kind,name,path,lineStart, x,y,vx,vy,pinned}
+  edges: [],           // {from,to,kind,a,b}  a/b = node refs
+  nodeById: new Map(),
+  edgesOut: new Map(), // nodeId → [{kind, other}]
+  edgesIn:  new Map(), // nodeId → [{kind, other}]
+
+  visibleKinds: new Set(NODE_KINDS),
+  searchTerm: '',
+  selected: null,
+  hovered: null,
+
+  tx: 0, ty: 0, scale: 1,  // viewport transform
+  simRunning: false,
+  animId: null,
+  alpha: 1,                 // simulation cooling
+
+  draggingNode: null,
+  draggingCanvas: false,
+  dragStart: null,
+  lastPointer: null,
+};
+
+// ─────────────────────── DOM refs ────────────────────────
+const canvas    = document.getElementById('canvas');
+const ctx       = canvas.getContext('2d');
+const overlay   = document.getElementById('overlay');
+const overlayMsg= document.getElementById('overlay-msg');
+const repoSel   = document.getElementById('repo-select');
+const searchEl  = document.getElementById('search');
+const filtersEl = document.getElementById('filters');
+const statsEl   = document.getElementById('stats');
+const resetBtn  = document.getElementById('reset-btn');
+const detail    = document.getElementById('detail');
+const tooltip   = document.getElementById('tooltip');
+
+// ─────────────────────── Filter buttons ──────────────────
+function buildFilters() {
+  filtersEl.innerHTML = '';
+  for (const kind of NODE_KINDS) {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn active';
+    btn.style.background  = NODE_COLORS[kind] + '33';
+    btn.style.borderColor = NODE_COLORS[kind];
+    btn.style.color       = NODE_COLORS[kind];
+    btn.textContent       = kind;
+    btn.title = `Toggle ${kind} nodes`;
+    btn.addEventListener('click', () => {
+      if (state.visibleKinds.has(kind)) {
+        state.visibleKinds.delete(kind);
+        btn.classList.remove('active');
+      } else {
+        state.visibleKinds.add(kind);
+        btn.classList.add('active');
+      }
+      render();
+    });
+    filtersEl.appendChild(btn);
+  }
+}
+buildFilters();
+
+// ─────────────────────── API ─────────────────────────────
+async function fetchRepos() {
+  const res = await fetch('/api/repos');
+  if (!res.ok) throw new Error(`/api/repos → ${res.status}`);
+  return res.json();
+}
+async function fetchGraph(repoId) {
+  const res = await fetch(`/api/graph?repoId=${encodeURIComponent(repoId)}`);
+  if (!res.ok) throw new Error(`/api/graph → ${res.status}`);
+  return res.json();
+}
+
+// ─────────────────────── Graph loading ───────────────────
+function loadGraph(data) {
+  stopSim();
+  state.selected = null;
+  state.hovered  = null;
+  detail.classList.remove('visible');
+
+  const W = canvas.width, H = canvas.height;
+  state.nodes = data.nodes.map(n => ({
+    ...n,
+    x: (Math.random() - .5) * Math.min(W, H) * .6,
+    y: (Math.random() - .5) * Math.min(W, H) * .6,
+    vx: 0, vy: 0, pinned: false,
+  }));
+  state.nodeById = new Map(state.nodes.map(n => [n.id, n]));
+
+  state.edgesOut = new Map(state.nodes.map(n => [n.id, []]));
+  state.edgesIn  = new Map(state.nodes.map(n => [n.id, []]));
+
+  state.edges = [];
+  for (const e of data.edges) {
+    const a = state.nodeById.get(e.from);
+    const b = state.nodeById.get(e.to);
+    if (!a || !b) continue;
+    state.edges.push({ from: e.from, to: e.to, kind: e.kind, a, b });
+    state.edgesOut.get(e.from)?.push({ kind: e.kind, other: b });
+    state.edgesIn.get(e.to)?.push({ kind: e.kind, other: a });
+  }
+
+  statsEl.textContent = `${state.nodes.length} nodes · ${state.edges.length} edges`;
+
+  resetView();
+  state.alpha = 1;
+  startSim();
+}
+
+// ─────────────────────── Simulation ──────────────────────
+const SIM_REPULSION = 9000;
+const SIM_SPRING    = 0.04;
+const SIM_REST      = 90;
+const SIM_GRAVITY   = 0.008;
+const SIM_DAMP      = 0.82;
+const SIM_MIN_ALPHA = 0.005;
+
+function simStep() {
+  if (state.alpha < SIM_MIN_ALPHA) { state.alpha = 0; stopSim(); return; }
+  const nodes = state.nodes;
+  const n = nodes.length;
+
+  // Repulsion (O(n²) — fine for ≤1000 nodes)
+  for (let i = 0; i < n; i++) {
+    const a = nodes[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = nodes[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx*dx + dy*dy || 1;
+      const d  = Math.sqrt(d2);
+      const f  = SIM_REPULSION / d2 * state.alpha;
+      const fx = dx/d * f, fy = dy/d * f;
+      a.vx -= fx; a.vy -= fy;
+      b.vx += fx; b.vy += fy;
+    }
+  }
+  // Spring attraction along edges
+  for (const e of state.edges) {
+    const a = e.a, b = e.b;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const d  = Math.sqrt(dx*dx + dy*dy) || 1;
+    const f  = (d - SIM_REST) * SIM_SPRING * state.alpha;
+    const fx = dx/d * f, fy = dy/d * f;
+    if (!a.pinned) { a.vx += fx; a.vy += fy; }
+    if (!b.pinned) { b.vx -= fx; b.vy -= fy; }
+  }
+  // Center gravity
+  for (const n of nodes) {
+    if (n.pinned) continue;
+    n.vx -= n.x * SIM_GRAVITY;
+    n.vy -= n.y * SIM_GRAVITY;
+    n.vx *= SIM_DAMP;
+    n.vy *= SIM_DAMP;
+    n.x  += n.vx;
+    n.y  += n.vy;
+  }
+  state.alpha *= 0.99;
+}
+
+function startSim() {
+  if (state.simRunning) return;
+  state.simRunning = true;
+  function loop() {
+    if (!state.simRunning) return;
+    simStep();
+    render();
+    state.animId = requestAnimationFrame(loop);
+  }
+  state.animId = requestAnimationFrame(loop);
+}
+function stopSim() {
+  state.simRunning = false;
+  if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+}
+function kickSim() {
+  state.alpha = Math.max(state.alpha, 0.3);
+  if (!state.simRunning) startSim();
+}
+
+// ─────────────────────── Rendering ───────────────────────
+function render() {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(state.tx + W/2, state.ty + H/2);
+  ctx.scale(state.scale, state.scale);
+
+  const s  = state.scale;
+  const search = state.searchTerm.toLowerCase();
+
+  // Edges
+  for (const e of state.edges) {
+    const a = e.a, b = e.b;
+    if (!state.visibleKinds.has(a.kind) || !state.visibleKinds.has(b.kind)) continue;
+    const highlight = !search ||
+      a.name.toLowerCase().includes(search) ||
+      b.name.toLowerCase().includes(search);
+    ctx.globalAlpha = highlight ? 0.55 : 0.08;
+    ctx.beginPath();
+    ctx.strokeStyle = EDGE_COLORS[e.kind] ?? '#555';
+    ctx.lineWidth   = 1.2 / s;
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+
+    // Arrow head
+    if (highlight && s > 0.4) {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d  = Math.sqrt(dx*dx + dy*dy) || 1;
+      const ax = b.x - dx/d * (NODE_RADIUS + 2)/s;
+      const ay = b.y - dy/d * (NODE_RADIUS + 2)/s;
+      const ang = Math.atan2(dy, dx);
+      const ar  = 4/s;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - ar*Math.cos(ang - .4), ay - ar*Math.sin(ang - .4));
+      ctx.lineTo(ax - ar*Math.cos(ang + .4), ay - ar*Math.sin(ang + .4));
+      ctx.closePath();
+      ctx.fillStyle = EDGE_COLORS[e.kind] ?? '#555';
+      ctx.fill();
+    }
+  }
+
+  // Nodes
+  ctx.globalAlpha = 1;
+  for (const n of state.nodes) {
+    if (!state.visibleKinds.has(n.kind)) continue;
+    const isSelected = n === state.selected;
+    const isHovered  = n === state.hovered;
+    const matchSearch= search && n.name.toLowerCase().includes(search);
+    const dimmed     = search && !matchSearch;
+
+    ctx.globalAlpha = dimmed ? 0.15 : 1;
+    const r = (isSelected ? NODE_RADIUS + 3 : isHovered ? NODE_RADIUS + 1.5 : NODE_RADIUS) / s;
+
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = NODE_COLORS[n.kind] ?? '#888';
+    ctx.fill();
+
+    if (isSelected) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth   = 2 / s;
+      ctx.stroke();
+    } else if (matchSearch) {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth   = 2 / s;
+      ctx.stroke();
+    } else if (isHovered) {
+      ctx.strokeStyle = 'rgba(255,255,255,.5)';
+      ctx.lineWidth   = 1.5 / s;
+      ctx.stroke();
+    }
+
+    // Label
+    if (s > LABEL_CUTOFF && !dimmed) {
+      ctx.globalAlpha = isHovered || isSelected ? 1 : 0.7;
+      ctx.fillStyle   = '#e6edf3';
+      ctx.font        = `${11/s}px ui-monospace,monospace`;
+      ctx.textBaseline= 'middle';
+      ctx.fillText(n.name, n.x + r + 3/s, n.y);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// ─────────────────────── Hit-test ────────────────────────
+function toWorld(px, py) {
+  const W = canvas.width, H = canvas.height;
+  return {
+    x: (px - W/2 - state.tx) / state.scale,
+    y: (py - H/2 - state.ty) / state.scale,
+  };
+}
+function hitTest(px, py) {
+  const { x, y } = toWorld(px, py);
+  const threshold = (NODE_RADIUS + 4) / state.scale;
+  for (let i = state.nodes.length - 1; i >= 0; i--) {
+    const n = state.nodes[i];
+    if (!state.visibleKinds.has(n.kind)) continue;
+    const dx = n.x - x, dy = n.y - y;
+    if (dx*dx + dy*dy < threshold * threshold) return n;
+  }
+  return null;
+}
+
+// ─────────────────────── Viewport ────────────────────────
+function resetView() {
+  state.tx = 0; state.ty = 0; state.scale = 1;
+  render();
+}
+function fitView() {
+  if (!state.nodes.length) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const n of state.nodes) {
+    if (!state.visibleKinds.has(n.kind)) continue;
+    if (n.x < minX) minX = n.x; if (n.x > maxX) maxX = n.x;
+    if (n.y < minY) minY = n.y; if (n.y > maxY) maxY = n.y;
+  }
+  const W = canvas.width, H = canvas.height;
+  const mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
+  const rangeX = (maxX - minX) || 1, rangeY = (maxY - minY) || 1;
+  state.scale = Math.min(.9 * W / rangeX, .9 * H / rangeY, 1.5);
+  state.tx = -mx * state.scale;
+  state.ty = -my * state.scale;
+  render();
+}
+
+// ─────────────────────── Detail panel ────────────────────
+function showDetail(node) {
+  state.selected = node;
+  detail.classList.add('visible');
+  document.getElementById('detail-name').textContent = node.name;
+  const badge = document.getElementById('detail-kind');
+  badge.textContent    = node.kind;
+  badge.style.background = NODE_COLORS[node.kind] + '33';
+  badge.style.color      = NODE_COLORS[node.kind];
+  document.getElementById('detail-path').textContent = node.path || '—';
+  document.getElementById('detail-line').textContent = node.lineStart != null ? `${node.lineStart}` : '—';
+
+  function renderEdgeList(listEl, edges) {
+    listEl.innerHTML = '';
+    for (const { kind, other } of edges.slice(0, 30)) {
+      const li = document.createElement('li');
+      const badge = document.createElement('span');
+      badge.className   = 'edge-kind';
+      badge.textContent = kind;
+      badge.style.background = EDGE_COLORS[kind] + '44';
+      badge.style.color      = EDGE_COLORS[kind];
+      li.appendChild(badge);
+      li.appendChild(document.createTextNode(other.name));
+      listEl.appendChild(li);
+    }
+    if (!edges.length) { const li = document.createElement('li'); li.textContent = 'none'; listEl.appendChild(li); }
+  }
+  const out = state.edgesOut.get(node.id) ?? [];
+  const inp = state.edgesIn.get(node.id)  ?? [];
+  renderEdgeList(document.getElementById('detail-edges-out'), out);
+  renderEdgeList(document.getElementById('detail-edges-in'),  inp);
+  render();
+}
+
+// ─────────────────────── Pointer events ──────────────────
+function getCanvasXY(e) {
+  const r = canvas.getBoundingClientRect();
+  const touch = e.touches?.[0] ?? e;
+  return { x: touch.clientX - r.left, y: touch.clientY - r.top };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const { x, y } = getCanvasXY(e);
+  const hit = hitTest(x, y);
+  if (hit) {
+    state.draggingNode = hit;
+    hit.pinned = true;
+    canvas.classList.add('node-drag');
+    showDetail(hit);
+    kickSim();
+  } else {
+    state.draggingCanvas = true;
+    state.dragStart = { x, y, tx: state.tx, ty: state.ty };
+    canvas.classList.add('dragging');
+    if (state.selected) {
+      state.selected = null;
+      detail.classList.remove('visible');
+      render();
+    }
+  }
+  state.lastPointer = { x, y };
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', e => {
+  const { x, y } = getCanvasXY(e);
+  if (state.draggingNode) {
+    const w = toWorld(x, y);
+    state.draggingNode.x  = w.x;
+    state.draggingNode.y  = w.y;
+    state.draggingNode.vx = 0;
+    state.draggingNode.vy = 0;
+    if (!state.simRunning) render();
+  } else if (state.draggingCanvas && state.dragStart) {
+    state.tx = state.dragStart.tx + (x - state.dragStart.x);
+    state.ty = state.dragStart.ty + (y - state.dragStart.y);
+    if (!state.simRunning) render();
+  } else {
+    const hit = hitTest(x, y);
+    if (hit !== state.hovered) {
+      state.hovered = hit;
+      if (!state.simRunning) render();
+    }
+    if (hit) {
+      tooltip.style.display = 'block';
+      tooltip.style.left    = `${e.clientX + 14}px`;
+      tooltip.style.top     = `${e.clientY - 8}px`;
+      tooltip.textContent   = `${hit.kind}: ${hit.name}`;
+    } else {
+      tooltip.style.display = 'none';
+    }
+  }
+  state.lastPointer = { x, y };
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (state.draggingNode) {
+    state.draggingNode = null;
+    canvas.classList.remove('node-drag');
+  }
+  state.draggingCanvas = false;
+  state.dragStart = null;
+  canvas.classList.remove('dragging');
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const { x, y } = getCanvasXY(e);
+  const W = canvas.width, H = canvas.height;
+  const factor = e.deltaY < 0 ? 1.12 : 1/1.12;
+  const newScale = Math.max(0.1, Math.min(8, state.scale * factor));
+  const ratio = newScale / state.scale;
+  state.tx = (state.tx - (x - W/2)) * ratio + (x - W/2);
+  state.ty = (state.ty - (y - H/2)) * ratio + (y - H/2);
+  state.scale = newScale;
+  if (!state.simRunning) render();
+}, { passive: false });
+
+canvas.addEventListener('dblclick', () => { fitView(); });
+
+resetBtn.addEventListener('click', () => { fitView(); });
+
+// ─────────────────────── Search ──────────────────────────
+searchEl.addEventListener('input', () => {
+  state.searchTerm = searchEl.value.trim();
+  if (!state.simRunning) render();
+});
+
+// ─────────────────────── Canvas resize ───────────────────
+const ro = new ResizeObserver(() => {
+  const r = canvas.getBoundingClientRect();
+  canvas.width  = r.width  * devicePixelRatio;
+  canvas.height = r.height * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  canvas.style.width  = `${r.width}px`;
+  canvas.style.height = `${r.height}px`;
+  if (!state.simRunning) render();
+});
+ro.observe(canvas);
+
+// ─────────────────────── Repo picker ─────────────────────
+async function onRepoChange(repoId) {
+  if (!repoId) return;
+  overlay.classList.remove('hidden');
+  overlayMsg.textContent = 'Loading graph…';
+  try {
+    const data = await fetchGraph(repoId);
+    loadGraph(data);
+    overlay.classList.add('hidden');
+    setTimeout(fitView, 1200); // fit after sim settles
+  } catch (err) {
+    overlayMsg.textContent = `Error: ${err.message}`;
+  }
+}
+
+repoSel.addEventListener('change', () => onRepoChange(repoSel.value));
+
+// ─────────────────────── Boot ────────────────────────────
+(async () => {
+  overlayMsg.textContent = 'Connecting to CodeGraph…';
+  try {
+    await new Promise(r => setTimeout(r, 300)); // tiny delay for overlay fade
+    const { repos } = await fetchRepos();
+    if (!repos.length) {
+      overlayMsg.textContent = 'No indexed repos found. Run `codegraph index <path>` first.';
+      return;
+    }
+    for (const id of repos) {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = id;
+      repoSel.appendChild(opt);
+    }
+    // Auto-load the first repo
+    repoSel.value = repos[0];
+    await onRepoChange(repos[0]);
+  } catch (err) {
+    overlayMsg.textContent = `Cannot reach CodeGraph server: ${err.message}. Is \`codegraph serve\` running?`;
+  }
+})();
+</script>
+</body>
+</html>
