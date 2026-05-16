@@ -7,6 +7,7 @@ import type { GraphDb, UpsertEdgeInput, UpsertNodeInput } from "@codegraph/graph
 import type { LlmRouter } from "@codegraph/llm-router";
 import type { GraphEdge, GraphNode } from "@codegraph/shared";
 import { embedNodes, type EmbeddedNode } from "./embedder.js";
+import { enrichNodes } from "./enricher.js";
 import { extractFile, resolveEdges } from "./extractors/index.js";
 import { loadTsconfigPaths } from "./tsconfig.js";
 import { detectLanguage } from "./parser.js";
@@ -28,7 +29,8 @@ export type ProgressEvent =
   | { type: "walk"; files: number }
   | { type: "parse"; parsed: number; total: number }
   | { type: "embed"; embedded: number; total: number }
-  | { type: "upsert"; nodes: number; edges: number };
+  | { type: "upsert"; nodes: number; edges: number }
+  | { type: "enrich"; enriched: number; total: number };
 
 export interface IndexResult {
   durationMs: number;
@@ -38,6 +40,7 @@ export interface IndexResult {
   edges: number;
   embeddings: number;
   droppedEdges: number;
+  enriched: number;
 }
 
 /**
@@ -133,6 +136,16 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
   await opts.graphDb.upsertEdges(resolved as unknown as UpsertEdgeInput[]);
   opts.onProgress?.({ type: "upsert", nodes: allNodes.length, edges: resolved.length });
 
+  // Enrich nodes with derived stats (fanIn, fanOut, layer, isTest, isGenerated).
+  // This runs after edges are written so the fanIn/fanOut counts are accurate.
+  const enrichResult = await enrichNodes({
+    repoId: opts.repoId,
+    nodes: allNodes,
+    graphDb: opts.graphDb,
+    onProgress: ({ enriched, total }) =>
+      opts.onProgress?.({ type: "enrich", enriched, total }),
+  });
+
   const embeddingCount = embeddedById.size;
 
   return {
@@ -143,6 +156,7 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     edges: resolved.length,
     embeddings: embeddingCount,
     droppedEdges: dropped,
+    enriched: enrichResult.enriched,
   };
 }
 

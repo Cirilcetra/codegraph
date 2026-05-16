@@ -23,6 +23,16 @@ export interface LlmConfig {
   mode: LlmMode;
   generation: LlmProviderConfig;
   embeddings: LlmEmbeddingConfig;
+  /**
+   * Optional local reasoning tier. When set, `LlmRouter.localGenerate()` routes to this
+   * model instead of the primary `generation` model. Intended for cheap, latency-tolerant
+   * tasks like summarisation and classification that run inside tool handlers, so that the
+   * expensive frontier model (Cursor/Claude) only sees pre-digested output.
+   *
+   * Defaults to `{ provider: "ollama", model: "qwen2.5-coder:1.5b" }` when unset but an
+   * Ollama preset is active. Falls back to `generation` when Ollama is unavailable.
+   */
+  localReasoning?: LlmProviderConfig;
   /** Optional API base URL override (e.g. for self-hosted OpenAI-compatible). */
   baseUrl?: string;
 }
@@ -60,7 +70,7 @@ export const DEFAULT_CONFIG: CodegraphConfig = {
   },
   server: {
     port: 3748,
-    bearerToken: "cg_local_dev_token",
+    bearerToken: "",
   },
   data: {},
 };
@@ -74,6 +84,7 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
       model: "text-embedding-3-small",
       dimension: 1536,
     },
+    localReasoning: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
   },
   "byo-openai": {
     mode: "byo",
@@ -83,6 +94,7 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
       model: "text-embedding-3-small",
       dimension: 1536,
     },
+    localReasoning: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
   },
   "byo-anthropic": {
     mode: "byo",
@@ -93,6 +105,7 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
       model: "text-embedding-3-small",
       dimension: 1536,
     },
+    localReasoning: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
   },
   "byo-google": {
     mode: "byo",
@@ -102,6 +115,7 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
       model: "text-embedding-004",
       dimension: 768,
     },
+    localReasoning: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
   },
   "local-ollama": {
     mode: "local",
@@ -111,6 +125,7 @@ export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" |
       model: "nomic-embed-text",
       dimension: 768,
     },
+    localReasoning: { provider: "ollama", model: "qwen2.5-coder:1.5b" },
   },
   /**
    * Any OpenAI-compatible local server (llama.cpp, LM Studio, vLLM, LocalAI).

@@ -158,6 +158,13 @@ interface RouterLike {
     maxTokens?: number;
     temperature?: number;
   }): Promise<string>;
+  localGenerate?(opts: {
+    system?: string;
+    messages: { role: "system" | "user" | "assistant"; content: string }[];
+    maxTokens?: number;
+    temperature?: number;
+  }): Promise<string>;
+  hasLocalTier?(): boolean;
   config?: {
     embeddingNamespace?: { provider: string; model: string; dimension: number };
     embeddings?: { provider: string; model: string; dimension: number };
@@ -177,6 +184,9 @@ function adaptLlmRouter(router: RouterLike): LlmRouter {
   return {
     embed: (texts) => router.embed(texts),
     generate: (opts) => router.generate(opts),
+    localGenerate: (opts) =>
+      router.localGenerate ? router.localGenerate(opts) : router.generate(opts),
+    hasLocalTier: () => router.hasLocalTier?.() ?? false,
     embeddingNamespace: ns,
   };
 }

@@ -227,6 +227,31 @@ export class GraphDb {
   }
 
   /**
+   * Batch-update a fixed set of scalar properties on existing nodes, identified by id.
+   * Used by the enricher to write back fanIn/fanOut/isTest/isGenerated/layer/summary after
+   * the edge upsert phase completes. Only the keys present in `patches[0]` (beyond `id`)
+   * are SET; other columns are untouched.
+   *
+   * Kuzu's UNWIND+SET is safe here because we are not touching the `embedding` column (the
+   * one that triggers kuzudb/kuzu#5965).
+   */
+  async patchNodes(patches: Array<{ id: string } & Record<string, unknown>>): Promise<void> {
+    if (patches.length === 0) return;
+    await this.connect();
+    const sample = patches[0];
+    if (!sample) return;
+    const columns = Object.keys(sample).filter((k) => k !== "id");
+    if (columns.length === 0) return;
+    const setClause = columns.map((c) => `n.${c} = r.${c}`).join(", ");
+    const cypher = `UNWIND $batch AS r MATCH (n:Symbol {id: r.id}) SET ${setClause}`;
+    const BATCH = 500;
+    for (let i = 0; i < patches.length; i += BATCH) {
+      const slice = patches.slice(i, i + BATCH);
+      await this.exec(cypher, { batch: slice });
+    }
+  }
+
+  /**
    * Deletes all nodes (and incident edges via DETACH DELETE) for a repo. If `paths` is
    * provided, restricts the delete to nodes whose `path` is in the list - used by
    * incremental re-indexing.

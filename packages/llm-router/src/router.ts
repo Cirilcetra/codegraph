@@ -23,6 +23,22 @@ export async function createLlmRouter(opts: CreateRouterOptions): Promise<LlmRou
   const generationModel = await buildGenerationModel(opts.config, env);
   const embeddingModel = await buildEmbeddingModel(opts.config.embeddings, env, opts.config.baseUrl);
 
+  // Build a separate local reasoning model when configured. We attempt the build eagerly
+  // so connectivity problems surface at startup (via selfTest) rather than mid-request.
+  // On failure we fall back gracefully to the primary generation model.
+  let localModel: LanguageModel | null = null;
+  if (opts.config.localReasoning) {
+    try {
+      localModel = await buildGenerationModel(
+        { ...opts.config, generation: opts.config.localReasoning },
+        env,
+      );
+    } catch {
+      // Non-fatal — local tier is optional. Tools fall back to primary generate().
+      localModel = null;
+    }
+  }
+
   async function doEmbed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
     const { embeddings } = await embedMany({ model: embeddingModel, values: texts });
@@ -40,14 +56,29 @@ export async function createLlmRouter(opts: CreateRouterOptions): Promise<LlmRou
     return text;
   }
 
+  async function doLocalGenerate(options: GenerateOptions): Promise<string> {
+    const model = localModel ?? generationModel;
+    const { text } = await generateText({
+      model,
+      ...(options.system !== undefined ? { system: options.system } : {}),
+      messages: options.messages,
+      ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      ...(options.maxTokens !== undefined ? { maxTokens: options.maxTokens } : {}),
+    });
+    return text;
+  }
+
   const router: LlmRouter = {
     config: resolved,
     embed: doEmbed,
     generate: doGenerate,
+    localGenerate: doLocalGenerate,
+    hasLocalTier: () => localModel !== null,
     async selfTest() {
       const embedStart = Date.now();
       const embeds = await doEmbed(["codegraph self-test"]);
       const embedLatencyMs = Date.now() - embedStart;
+
       const genStart = Date.now();
       const out = await doGenerate({
         messages: [{ role: "user", content: "Reply with the single word ok." }],
@@ -55,11 +86,27 @@ export async function createLlmRouter(opts: CreateRouterOptions): Promise<LlmRou
         temperature: 0,
       });
       const generateLatencyMs = Date.now() - genStart;
+
+      const localStart = Date.now();
+      let localOut = "";
+      try {
+        localOut = await doLocalGenerate({
+          messages: [{ role: "user", content: "Reply with the single word ok." }],
+          maxTokens: 5,
+          temperature: 0,
+        });
+      } catch {
+        // Local tier failure is non-fatal in selfTest.
+      }
+      const localGenerateLatencyMs = Date.now() - localStart;
+
       return {
         embedDims: embeds[0]?.length ?? 0,
         generationOk: typeof out === "string" && out.length > 0,
+        localGenerationOk: typeof localOut === "string" && localOut.length > 0,
         embedLatencyMs,
         generateLatencyMs,
+        localGenerateLatencyMs,
       };
     },
   };

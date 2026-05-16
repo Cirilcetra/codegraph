@@ -84,9 +84,8 @@ function runEnvCheck(): void {
 }
 
 /**
- * Two-level LLM selection: cloud vs local first, then provider within cloud. Mirrors
- * `runConfigLlmSet` but with onboarding-friendly copy and an inline API-key prompt that
- * also handles the Anthropic→OpenAI-embeddings edge case.
+ * Two-level LLM selection: local-zero-cost vs cloud. The local path drives a full
+ * Ollama detection and guided setup flow; cloud mirrors the original behaviour.
  */
 async function runLlmSetup(): Promise<void> {
   stepHeader(2, "LLM setup");
@@ -95,67 +94,225 @@ async function runLlmSetup(): Promise<void> {
     message: "How would you like to power CodeGraph?",
     choices: [
       {
-        name: "Cloud provider",
-        value: "cloud",
-        description: "OpenAI, Anthropic, or Google. Fastest setup, requires an API key.",
+        name: "Local, zero cost",
+        value: "local",
+        description:
+          "Runs entirely on your laptop. No API keys. Uses Ollama (guided install).",
       },
       {
-        name: "Local (Ollama)",
-        value: "local",
-        description: "Fully private. Requires Ollama running on :11434.",
+        name: "Cloud provider",
+        value: "cloud",
+        description: "OpenAI, Anthropic, or Google. Better quality, requires an API key.",
       },
     ],
   });
 
-  let preset: string;
   if (mode === "local") {
-    preset = "local-ollama";
+    await setupLocalOllama();
   } else {
-    preset = await select({
-      message: "Which cloud provider?",
+    await setupCloudProvider();
+  }
+}
+
+/**
+ * Detects Ollama state and guides the user through whichever recovery path is needed:
+ * install, start, or model pull. Falls back to a custom-URL or cloud escape hatch if
+ * the user can't or doesn't want to run Ollama.
+ */
+async function setupLocalOllama(): Promise<void> {
+  const spinner = makeSpinner("Detecting Ollama").start();
+  let detection = await detectOllama();
+  spinner.stop();
+
+  // ── Not installed ──────────────────────────────────────────────────────────
+  if (detection.status === "not-installed") {
+    console.log();
+    console.log(kleur.yellow("  Ollama is not installed."));
+    console.log(`  ${kleur.cyan("→")} Install from: ${kleur.underline("https://ollama.com")}`);
+    console.log(`  ${kleur.dim("  Then run: ollama serve")}`);
+    openUrl("https://ollama.com");
+
+    const next = await select({
+      message: "What would you like to do?",
       choices: [
-        {
-          name: "OpenAI",
-          value: "byo-openai",
-          description: "gpt-4o-mini + text-embedding-3-small",
-        },
-        {
-          name: "Anthropic",
-          value: "byo-anthropic",
-          description: "claude-3-5-haiku (gen) + OpenAI text-embedding-3-small (embed)",
-        },
-        {
-          name: "Google",
-          value: "byo-google",
-          description: "gemini-1.5-flash + text-embedding-004",
-        },
+        { name: "I just installed it — detect again", value: "retry" },
+        { name: "Use a custom local server (llama.cpp, LM Studio, vLLM…)", value: "custom" },
+        { name: "Switch to a cloud provider instead", value: "cloud" },
+        { name: "Skip for now (configure LLM later)", value: "skip" },
       ],
     });
+    if (next === "retry") { await setupLocalOllama(); return; }
+    if (next === "custom") { await setupCustomUrl(); return; }
+    if (next === "cloud") { await setupCloudProvider(); return; }
+    console.log(kleur.yellow("! Skipped. Run `codegraph config llm set` to configure later."));
+    return;
   }
 
-  const lookup = LLM_PRESETS[preset];
-  if (!lookup) {
-    throw new Error(`Unknown preset "${preset}".`);
+  // ── Installed but daemon not running ──────────────────────────────────────
+  if (detection.status === "installed-not-running") {
+    console.log();
+    console.log(kleur.yellow("  Ollama is installed but not running."));
+    console.log(`  Start it in another terminal: ${kleur.cyan("ollama serve")}`);
+
+    while (true) {
+      const next = await select({
+        message: "What would you like to do?",
+        choices: [
+          { name: "Retry (I started ollama serve)", value: "retry" },
+          { name: "Use a custom local server (llama.cpp, LM Studio, vLLM…)", value: "custom" },
+          { name: "Switch to a cloud provider instead", value: "cloud" },
+          { name: "Skip for now (configure LLM later)", value: "skip" },
+        ],
+      });
+      if (next === "custom") { await setupCustomUrl(); return; }
+      if (next === "cloud") { await setupCloudProvider(); return; }
+      if (next === "skip") {
+        console.log(kleur.yellow("! Skipped. Run `codegraph config llm set` to configure later."));
+        return;
+      }
+      const retrySpinner = makeSpinner("Checking Ollama").start();
+      detection = await detectOllama();
+      retrySpinner.stop();
+      if (detection.status === "ready" || detection.status === "running-no-models") break;
+      console.log(kleur.red("  ✗  Ollama still not reachable on :11434."));
+    }
   }
+
+  // ── Running but required models missing — pull them ───────────────────────
+  if (detection.status === "running-no-models") {
+    console.log(kleur.dim(`  Ollama is running. Pulling required models…`));
+    try {
+      await pullOllamaModels();
+    } catch (err) {
+      console.log(
+        kleur.yellow(`! Pull failed: ${err instanceof Error ? err.message : String(err)}`),
+      );
+      console.log(kleur.dim("  You can pull manually: ollama pull qwen2.5-coder:1.5b && ollama pull nomic-embed-text"));
+    }
+  }
+
+  if (detection.status === "ready") {
+    console.log(`${kleur.green("✓")}  Ollama ready, required models present`);
+  }
+
+  // ── Save preset ───────────────────────────────────────────────────────────
+  const config = await loadConfig();
+  const lookup = LLM_PRESETS["local-ollama"]!;
+  config.llm = { ...config.llm, ...lookup };
+  config.llm.baseUrl = undefined;
+  await saveConfig(config);
+  console.log(`${kleur.green("✓")}  preset saved   ${kleur.dim('"local-ollama" → ' + configPath())}`);
+  console.log(`${kleur.dim("   namespace     ")}${namespaceLabel(config.llm)}`);
+}
+
+/** Pull the two required Ollama models, streaming progress directly to the terminal. */
+async function pullOllamaModels(): Promise<void> {
+  for (const model of [LOCAL_MODELS.generation, LOCAL_MODELS.embeddings]) {
+    console.log(kleur.dim(`  pulling ${model}…`));
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("ollama", ["pull", model], { stdio: "inherit" });
+      child.on("error", (err) =>
+        reject(new Error(`Failed to spawn ollama: ${err.message}`)),
+      );
+      child.on("exit", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`ollama pull ${model} exited with code ${code}`));
+      });
+    });
+  }
+  console.log(`${kleur.green("✓")}  models ready`);
+}
+
+/**
+ * Escape hatch: prompt for a base URL and model names for any OpenAI-compatible local
+ * server (llama.cpp server, LM Studio, vLLM, LocalAI). Saves the
+ * local-openai-compatible preset with the user-supplied values.
+ */
+async function setupCustomUrl(): Promise<void> {
+  console.log();
+  console.log(kleur.dim("  Compatible servers: llama.cpp server, LM Studio, vLLM, LocalAI"));
+  console.log(kleur.dim("  Make sure your server exposes /v1/chat/completions and /v1/embeddings"));
+  console.log();
+
+  const baseUrl = await input({
+    message: "Server base URL:",
+    default: "http://localhost:8080/v1",
+    validate: (v) =>
+      v.trim().startsWith("http") ? true : "Must be an http(s) URL",
+  });
+
+  const genModel = await input({
+    message: "Generation model name (as loaded in your server):",
+    default: "qwen2.5-coder",
+  });
+
+  const embedModel = await input({
+    message: "Embedding model name:",
+    default: "nomic-embed-text",
+  });
+
+  const lookup = LLM_PRESETS["local-openai-compatible"]!;
+  const config = await loadConfig();
+  config.llm = {
+    ...config.llm,
+    ...lookup,
+    generation: { provider: "openai", model: genModel.trim() },
+    embeddings: { provider: "openai", model: embedModel.trim(), dimension: 768 },
+    baseUrl: baseUrl.trim(),
+  };
+  await saveConfig(config);
+
+  console.log();
+  console.log(
+    `${kleur.green("✓")}  preset saved   ${kleur.dim('"local-openai-compatible" → ' + configPath())}`,
+  );
+  console.log(`${kleur.dim("   base URL      ")}${kleur.dim(baseUrl.trim())}`);
+  console.log(
+    kleur.dim(
+      "  Tip: edit ~/.codegraph/config.json to adjust embeddings.dimension if your model differs from 768.",
+    ),
+  );
+}
+
+/** Cloud provider sub-picker. Applies the chosen preset and prompts for the API key. */
+async function setupCloudProvider(): Promise<void> {
+  const preset = await select({
+    message: "Which cloud provider?",
+    choices: [
+      {
+        name: "OpenAI",
+        value: "byo-openai",
+        description: "gpt-4o-mini + text-embedding-3-small",
+      },
+      {
+        name: "Anthropic",
+        value: "byo-anthropic",
+        description: "claude-3-5-haiku (gen) + OpenAI text-embedding-3-small (embed)",
+      },
+      {
+        name: "Google",
+        value: "byo-google",
+        description: "gemini-1.5-flash + text-embedding-004",
+      },
+    ],
+  });
+
+  const lookup = LLM_PRESETS[preset];
+  if (!lookup) throw new Error(`Unknown preset "${preset}".`);
 
   const config = await loadConfig();
   config.llm = { ...config.llm, ...lookup };
+  config.llm.baseUrl = undefined;
   await saveConfig(config);
 
   console.log();
   console.log(`${kleur.green("✓")}  preset saved   ${kleur.dim(`"${preset}" → ${configPath()}`)}`);
-  console.log(`${kleur.dim("   namespace      ")}${kleur.dim(namespaceLabel(config.llm))}`);
+  console.log(`${kleur.dim("   namespace     ")}${namespaceLabel(config.llm)}`);
 
   if (preset === "byo-anthropic") {
     console.log();
-    console.log(
-      kleur.yellow(
-        "Note: Anthropic has no embedding API, so codegraph uses OpenAI embeddings.",
-      ),
-    );
-    console.log(
-      kleur.yellow("You'll need both ANTHROPIC_API_KEY and OPENAI_API_KEY set."),
-    );
+    console.log(kleur.yellow("Note: Anthropic has no embedding API, so codegraph uses OpenAI embeddings."));
+    console.log(kleur.yellow("You'll need both ANTHROPIC_API_KEY and OPENAI_API_KEY set."));
     await promptApiKey("ANTHROPIC_API_KEY");
     await promptApiKey("OPENAI_API_KEY");
     return;
@@ -163,6 +320,18 @@ async function runLlmSetup(): Promise<void> {
 
   const envVar = apiKeyEnvVarFor(preset);
   if (envVar) await promptApiKey(envVar);
+}
+
+/** Open a URL in the default browser without blocking. */
+function openUrl(url: string): void {
+  const cmd =
+    process.platform === "darwin"
+      ? "open"
+      : process.platform === "win32"
+        ? "start"
+        : "xdg-open";
+  const child = spawn(cmd, [url], { detached: true, stdio: "ignore" });
+  child.unref();
 }
 
 function apiKeyEnvVarFor(preset: string): string | null {
@@ -540,6 +709,10 @@ async function runCelebration(): Promise<void> {
     `  ${kleur.cyan("•")} nl_query           — natural-language Cypher`,
     `  ${kleur.dim("…plus 5 more (search_symbol, find_file, get_file_context,")}`,
     `  ${kleur.dim("    get_dependencies, affected_by)")}`,
+    "",
+    kleur.dim("Visualise the graph:"),
+    `  ${kleur.cyan("codegraph view")}              ${kleur.dim("— opens the interactive graph explorer in your browser")}`,
+    `  ${kleur.dim("or visit")} ${kleur.cyan("http://127.0.0.1:3748/viewer")} ${kleur.dim("while the server is running")}`,
     "",
     kleur.dim("Helpful next steps:"),
     `  ${kleur.cyan("codegraph doctor")}   ${kleur.dim("— verify environment + LLM + Kuzu")}`,

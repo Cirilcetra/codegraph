@@ -4,6 +4,7 @@ import { defaultDbPath, GraphDb } from "@codegraph/graph-db";
 import { createLlmRouter } from "@codegraph/llm-router";
 import kleur from "kleur";
 import { configPath, loadConfig } from "../config-store.js";
+import { detectOllama, LOCAL_MODELS } from "../ollama.js";
 
 interface Check {
   name: string;
@@ -41,6 +42,12 @@ export async function runDoctorCommand(): Promise<void> {
     if (config.llm.embeddings.provider !== config.llm.generation.provider) {
       checks.push(checkApiKey(config.llm.embeddings.provider));
     }
+  }
+
+  // Proactive Ollama daemon check — surfaces a clear actionable message before the
+  // generic LLM round-trip so users see "ollama not running" rather than ECONNREFUSED.
+  if (config && config.llm.generation.provider === "ollama") {
+    checks.push(await checkOllamaDaemon());
   }
 
   if (config) {
@@ -124,6 +131,32 @@ function providerEnvVar(provider: string): string | null {
   if (provider === "anthropic") return "ANTHROPIC_API_KEY";
   if (provider === "google") return "GOOGLE_GENERATIVE_AI_API_KEY";
   return null;
+}
+
+async function checkOllamaDaemon(): Promise<Check> {
+  const s = await detectOllama();
+  switch (s.status) {
+    case "ready":
+      return { name: "ollama daemon", status: "ok", detail: "running, models present" };
+    case "running-no-models":
+      return {
+        name: "ollama daemon",
+        status: "warn",
+        detail: `running — pull missing models: ollama pull ${LOCAL_MODELS.generation} && ollama pull ${LOCAL_MODELS.embeddings}`,
+      };
+    case "installed-not-running":
+      return {
+        name: "ollama daemon",
+        status: "fail",
+        detail: "installed but not running — start with `ollama serve`",
+      };
+    case "not-installed":
+      return {
+        name: "ollama daemon",
+        status: "fail",
+        detail: "not installed — see https://ollama.com",
+      };
+  }
 }
 
 async function selfTestLlm(

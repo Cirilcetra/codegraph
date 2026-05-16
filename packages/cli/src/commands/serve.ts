@@ -1,18 +1,37 @@
+import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { startMcpServer } from "@codegraph/mcp-server";
 import kleur from "kleur";
 import { loadConfig } from "../config-store.js";
 import { makeSpinner, renderServeBanner } from "../ui.js";
 
 /**
- * Resolve the viewer static assets directory relative to the CLI binary.
+ * Resolve the viewer static assets directory relative to the running CLI build.
  *
- * `process.argv[1]` is the running bin file (e.g. `/.../.../dist/bin.js`).
- * The viewer dir is one level up from `dist/`, i.e. `../viewer` → `viewer/`.
+ * Tries, in order:
+ *   1. `import.meta.url` — the path of the bundled chunk this code lives in
+ *      (e.g. `<pkg>/dist/chunk-XXX.js`). Walking up two levels then into
+ *      `viewer/` lands at the published `<pkg>/viewer/index.html`.
+ *   2. `realpathSync(process.argv[1])` — resolves the `/usr/local/bin/codegraph`
+ *      symlink that `npm i -g` creates to the actual install path.
+ *
+ * Falls back to a non-existent path; `express.static` will then simply 404 and
+ * the user can still hit `/mcp` normally.
  */
 function resolveViewerDir(): string {
-  const binDir = dirname(process.argv[1] ?? "");
-  return join(binDir, "..", "viewer");
+  try {
+    const here = fileURLToPath(import.meta.url);
+    return join(dirname(here), "..", "viewer");
+  } catch {
+    // ignore — fall through to argv-based resolution
+  }
+  try {
+    const bin = realpathSync(process.argv[1] ?? "");
+    return join(dirname(bin), "..", "viewer");
+  } catch {
+    return join(dirname(process.argv[1] ?? ""), "..", "viewer");
+  }
 }
 
 export interface ServeCommandOptions {

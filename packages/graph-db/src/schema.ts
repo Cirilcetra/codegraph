@@ -45,6 +45,13 @@ export const SYMBOL_COLUMN_SPEC = {
   framework: "STRING",
   // Embedding namespace tag
   embeddingNamespace: "STRING",
+  // Enrichment columns (populated by enricher.ts after edge upsert)
+  fanIn: "INT64",
+  fanOut: "INT64",
+  isTest: "BOOLEAN",
+  isGenerated: "BOOLEAN",
+  layer: "STRING",
+  summary: "STRING",
 } as const;
 
 export type SymbolColumn = keyof typeof SYMBOL_COLUMN_SPEC;
@@ -94,6 +101,13 @@ export function buildSchemaStatements(opts: { embeddingDimension: number }): str
     "routePath STRING",
     "framework STRING",
     "embeddingNamespace STRING",
+    // Enrichment columns
+    "fanIn INT64",
+    "fanOut INT64",
+    "isTest BOOLEAN",
+    "isGenerated BOOLEAN",
+    "layer STRING",
+    "summary STRING",
     `embedding FLOAT[${opts.embeddingDimension}]`,
     "PRIMARY KEY (id)",
   ];

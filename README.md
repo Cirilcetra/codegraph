@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./docs/assets/cli-welcome.png" alt="CodeGraph CLI — live, queryable knowledge graph for your codebase" width="720" />
+</p>
+
 # CodeGraph
 
 [![npm version](https://img.shields.io/npm/v/@leanlabsinnov/codegraph)](https://www.npmjs.com/package/@leanlabsinnov/codegraph)

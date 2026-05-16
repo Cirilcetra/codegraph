@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Server as HttpServer } from "node:http";
+import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import express, { type Request, type Response, type NextFunction, Router } from "express";
@@ -71,9 +72,24 @@ export async function startSseServer(opts: StartSseServerOptions): Promise<Start
   // Viewer + public API — registered BEFORE bearer auth (browser-accessible on loopback).
   if (opts.viewerDir) {
     const viewerDir = opts.viewerDir;
-    // Serve static assets under /viewer/*
-    app.use("/viewer", express.static(viewerDir, { index: "index.html" }));
-    // Mount the graph API routes
+    // Serve index.html directly on both /viewer and /viewer/. We avoid
+    // res.redirect("/viewer/") here because Express's default non-strict
+    // routing makes "/viewer" match "/viewer/" too, which would loop.
+    const sendIndex = (_req: Request, res: Response, next: NextFunction): void => {
+      res.sendFile(join(viewerDir, "index.html"), (err) => {
+        if (err) next(err);
+      });
+    };
+    app.get("/viewer", sendIndex);
+    app.get("/viewer/", sendIndex);
+    // Any additional static assets (future css/js/images) under /viewer/<file>.
+    // `fallthrough: false` so a missing file returns 404 instead of cascading
+    // into the bearer-auth middleware below.
+    app.use(
+      "/viewer",
+      express.static(viewerDir, { index: false, fallthrough: false }),
+    );
+    // Mount the graph API routes (unauthenticated; loopback-only).
     const apiRouter = Router();
     registerViewerApiRoutes(apiRouter, deps.graph);
     app.use(apiRouter);

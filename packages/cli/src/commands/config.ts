@@ -1,4 +1,4 @@
-import { password, select } from "@inquirer/prompts";
+import { input, password, select } from "@inquirer/prompts";
 import { createLlmRouter, namespaceLabel } from "@codegraph/llm-router";
 import { LLM_PRESETS } from "@codegraph/shared";
 import kleur from "kleur";
@@ -35,11 +35,21 @@ export async function runConfigLlmSet(presetArg?: string): Promise<void> {
   }
   const config = await loadConfig();
   config.llm = { ...config.llm, ...lookup };
+  // Clear any previously saved custom base URL when switching to a non-custom preset
+  if (preset !== "local-openai-compatible") {
+    config.llm.baseUrl = undefined;
+  }
+
+  if (!presetArg && preset === "local-openai-compatible") {
+    const url = await promptBaseUrl();
+    if (url) config.llm.baseUrl = url;
+  }
+
   await saveConfig(config);
   console.log(kleur.green(`✓ saved preset "${preset}" to ${configPath()}`));
   console.log(kleur.dim(`embedding namespace: ${namespaceLabel(config.llm)}`));
 
-  if (!presetArg) {
+  if (!presetArg && preset !== "local-openai-compatible") {
     await maybePromptForApiKey(preset);
   }
 }
@@ -79,7 +89,7 @@ function apiKeyEnvVarFor(preset: string): string | null {
   if (preset === "byo-openai" || preset === "managed-stub") return "OPENAI_API_KEY";
   if (preset === "byo-anthropic") return "ANTHROPIC_API_KEY";
   if (preset === "byo-google") return "GOOGLE_GENERATIVE_AI_API_KEY";
-  return null;
+  return null; // local-ollama and local-openai-compatible need no API key
 }
 
 function describePreset(id: string): string {
@@ -93,10 +103,35 @@ function describePreset(id: string): string {
     case "byo-google":
       return "Gemini for gen + Google embeddings";
     case "local-ollama":
-      return "Fully local via Ollama (qwen2.5-coder + nomic-embed-text)";
+      return "Fully local via Ollama (qwen2.5-coder:1.5b + nomic-embed-text)";
+    case "local-openai-compatible":
+      return "Any OpenAI-compatible server (llama.cpp, LM Studio, vLLM) — you supply the URL";
     default:
       return "";
   }
+}
+
+/**
+ * Prompt for the base URL needed by the local-openai-compatible preset.
+ * Returns the trimmed URL, or an empty string if the user skips.
+ */
+async function promptBaseUrl(): Promise<string> {
+  const url = await input({
+    message: "Server base URL (e.g. http://localhost:8080/v1):",
+    validate: (v) =>
+      v.trim() === "" || v.trim().startsWith("http")
+        ? true
+        : "Must be an http(s) URL (or leave empty to set later)",
+  });
+  const trimmed = url.trim();
+  if (!trimmed) {
+    console.log(
+      kleur.yellow(
+        "! No URL saved. Edit ~/.codegraph/config.json to set llm.baseUrl before indexing.",
+      ),
+    );
+  }
+  return trimmed;
 }
 
 export async function runConfigLlmTest(): Promise<void> {

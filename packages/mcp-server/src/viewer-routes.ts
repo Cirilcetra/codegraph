@@ -43,29 +43,45 @@ export function registerViewerApiRoutes(router: Router, graph: GraphClient): voi
          WHERE n.repoId = $repoId
          RETURN n.id AS id, n.kind AS kind, n.name AS name,
                 n.path AS path, n.lineStart AS lineStart
+         ORDER BY n.path ASC, n.lineStart ASC
          LIMIT $limit`,
         { repoId, limit },
       );
 
+      // Restrict edges to the nodes we just fetched so the client never sees
+      // edges to nodes it doesn't have. Build the set of returned node ids.
+      const nodeIds = new Set(
+        nodeRows
+          .map((n) => n.id)
+          .filter((v): v is string => typeof v === "string"),
+      );
+
       // Fetch edges per kind (Kuzu stores each rel-table separately).
-      const edgeRows: Array<{ from: unknown; to: unknown; kind: string }> = [];
+      // NB: `from`/`to` are reserved Cypher keywords; alias with non-reserved names.
+      const edgeRows: Array<{ from: string; to: string; kind: string }> = [];
       const edgeLimit = limit * 3;
       for (const kind of EDGE_KINDS) {
         const rows = await graph.query<GraphRow>(
           `MATCH (a:Symbol)-[:${kind}]->(b:Symbol)
            WHERE a.repoId = $repoId AND b.repoId = $repoId
-           RETURN a.id AS "from", b.id AS "to"
+           RETURN a.id AS fromId, b.id AS toId
            LIMIT $edgeLimit`,
           { repoId, edgeLimit },
         );
         for (const r of rows) {
-          edgeRows.push({ from: r.from, to: r.to, kind });
+          const from = r.fromId;
+          const to = r.toId;
+          if (typeof from !== "string" || typeof to !== "string") continue;
+          if (!nodeIds.has(from) || !nodeIds.has(to)) continue;
+          edgeRows.push({ from, to, kind });
         }
       }
 
       res.json({ repoId, nodes: nodeRows, edges: edgeRows });
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      const message = err instanceof Error ? err.message : String(err);
+      // Surface as a structured error so the viewer can show something useful.
+      res.status(500).json({ error: message });
     }
   });
 }

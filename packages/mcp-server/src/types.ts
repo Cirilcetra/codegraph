@@ -42,6 +42,19 @@ export interface LlmRouter {
     maxTokens?: number;
     temperature?: number;
   }): Promise<string>;
+  /**
+   * Generate using the local reasoning tier (Ollama). Tool handlers call this to produce
+   * summaries and verdicts without consuming frontier-model tokens. Falls back to
+   * `generate()` when no local model is configured.
+   */
+  localGenerate(opts: {
+    system?: string;
+    messages: LlmMessage[];
+    maxTokens?: number;
+    temperature?: number;
+  }): Promise<string>;
+  /** True when a dedicated local Ollama model is wired up and ready. */
+  hasLocalTier(): boolean;
   readonly embeddingNamespace: EmbeddingNamespace;
 }
 
