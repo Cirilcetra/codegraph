@@ -1,0 +1,115 @@
+/**
+ * Shape of `~/.codegraph/config.json` and the in-memory resolved config.
+ *
+ * The on-disk file is partial; defaults are applied on load. Keeping the
+ * shape co-located with shared types so cli / ingestion / mcp-server all
+ * speak the same vocabulary.
+ */
+
+export type LlmMode = "managed" | "byo" | "local";
+
+export type LlmProvider = "openai" | "anthropic" | "google" | "ollama";
+
+export interface LlmProviderConfig {
+  provider: LlmProvider;
+  model: string;
+}
+
+export interface LlmEmbeddingConfig extends LlmProviderConfig {
+  dimension: number;
+}
+
+export interface LlmConfig {
+  mode: LlmMode;
+  generation: LlmProviderConfig;
+  embeddings: LlmEmbeddingConfig;
+  /** Optional API base URL override (e.g. for self-hosted OpenAI-compatible). */
+  baseUrl?: string;
+}
+
+export interface ServerConfig {
+  /** SSE port for the local MCP server. */
+  port: number;
+  /** Single bearer token used by Claude Code / Cursor to authenticate. */
+  bearerToken: string;
+}
+
+/**
+ * Where the embedded Kuzu graph and any auxiliary on-disk state live. `dbPath` is
+ * optional - when missing the storage layer falls back to `~/.codegraph/graph`.
+ */
+export interface DataConfig {
+  dbPath?: string;
+}
+
+export interface CodegraphConfig {
+  llm: LlmConfig;
+  server: ServerConfig;
+  data: DataConfig;
+}
+
+export const DEFAULT_CONFIG: CodegraphConfig = {
+  llm: {
+    mode: "byo",
+    generation: { provider: "openai", model: "gpt-4o-mini" },
+    embeddings: {
+      provider: "openai",
+      model: "text-embedding-3-small",
+      dimension: 1536,
+    },
+  },
+  server: {
+    port: 3748,
+    bearerToken: "cg_local_dev_token",
+  },
+  data: {},
+};
+
+export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" | "embeddings">> = {
+  "managed-stub": {
+    mode: "managed",
+    generation: { provider: "openai", model: "gpt-4o-mini" },
+    embeddings: {
+      provider: "openai",
+      model: "text-embedding-3-small",
+      dimension: 1536,
+    },
+  },
+  "byo-openai": {
+    mode: "byo",
+    generation: { provider: "openai", model: "gpt-4o-mini" },
+    embeddings: {
+      provider: "openai",
+      model: "text-embedding-3-small",
+      dimension: 1536,
+    },
+  },
+  "byo-anthropic": {
+    mode: "byo",
+    generation: { provider: "anthropic", model: "claude-3-5-haiku-latest" },
+    // Anthropic has no embedding API; fall back to OpenAI for embeddings.
+    embeddings: {
+      provider: "openai",
+      model: "text-embedding-3-small",
+      dimension: 1536,
+    },
+  },
+  "byo-google": {
+    mode: "byo",
+    generation: { provider: "google", model: "gemini-1.5-flash-latest" },
+    embeddings: {
+      provider: "google",
+      model: "text-embedding-004",
+      dimension: 768,
+    },
+  },
+  "local-ollama": {
+    mode: "local",
+    generation: { provider: "ollama", model: "qwen2.5-coder:14b" },
+    embeddings: {
+      provider: "ollama",
+      model: "nomic-embed-text",
+      dimension: 768,
+    },
+  },
+};

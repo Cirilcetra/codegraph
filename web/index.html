@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codegraph — Codebase knowledge graph for AI assistants</title>
+  <meta name="description" content="Index JS, TS, and Python into a local graph with embeddings. Query it from Claude Code, Cursor, and Windsurf via MCP." />
+  <meta property="og:title" content="Codegraph" />
+  <meta property="og:description" content="A local, queryable knowledge graph for your codebase. JS, TS, and Python. MCP-native." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #0a0a0b;
+      --surface: #131316;
+      --surface-hi: #1a1a1f;
+      --border: #26262b;
+      --border-hi: #34343b;
+      --text: #ededf0;
+      --muted: #84848e;
+      --accent: #b8b8c0;
+      --code-bg: #16161a;
+      --pill-bg: #1a1a1f;
+      --link: #c9c9d1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Inter", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .wrap {
+      max-width: 660px;
+      margin: 0 auto;
+      padding: 4rem 1.5rem 5rem;
+    }
+
+    header { margin-bottom: 3rem; }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .brand-mark {
+      width: 1.45rem;
+      height: 1.45rem;
+      border: 1px solid var(--border-hi);
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+    }
+
+    .brand-mark svg {
+      width: 0.9rem;
+      height: 0.9rem;
+      color: var(--accent);
+    }
+
+    .brand-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+    }
+
+    h1 {
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      margin-bottom: 0.85rem;
+      line-height: 1.2;
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 38ch;
+    }
+
+    .lang-row {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      margin-top: 1.5rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.6rem;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--pill-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      letter-spacing: 0.005em;
+    }
+
+    .pill .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.7;
+    }
+
+    section { margin-bottom: 2.75rem; }
+
+    h2 {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    p { color: var(--accent); margin-bottom: 0.75rem; }
+    p:last-child { margin-bottom: 0; }
+
+    ul {
+      list-style: none;
+      color: var(--accent);
+    }
+
+    ul li {
+      padding: 0.35rem 0;
+      padding-left: 1rem;
+      position: relative;
+    }
+
+    ul li::before {
+      content: "·";
+      position: absolute;
+      left: 0;
+      color: var(--muted);
+    }
+
+    .ask-list li {
+      padding: 0.5rem 0 0.5rem 1rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.875rem;
+    }
+
+    .ask-list li:last-child { border-bottom: none; }
+
+    .ask-list li::before {
+      content: "›";
+      color: var(--muted);
+    }
+
+    .steps { counter-reset: step; }
+
+    .step {
+      counter-increment: step;
+      margin-bottom: 1.85rem;
+    }
+
+    .step:last-child { margin-bottom: 0; }
+
+    .step-title {
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 0.55rem;
+      display: flex;
+      align-items: center;
+    }
+
+    .step-title::before {
+      content: counter(step);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.4rem;
+      height: 1.4rem;
+      margin-right: 0.6rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    .step p {
+      font-size: 0.875rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .code-block {
+      position: relative;
+      margin: 0.4rem 0 0.5rem;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.85rem 2.6rem 0.85rem 1rem;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      line-height: 1.55;
+    }
+
+    code {
+      font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+      color: var(--text);
+    }
+
+    p code, .hint code {
+      background: var(--surface);
+      padding: 0.05rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.85em;
+      border: 1px solid var(--border);
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      background: var(--surface-hi);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-family: inherit;
+      padding: 0.25rem 0.55rem;
+      border-radius: 4px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .code-block:hover .copy-btn,
+    .copy-btn:focus { opacity: 1; }
+
+    .copy-btn:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .copy-btn.copied { color: var(--text); border-color: var(--border-hi); }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.45rem;
+    }
+
+    .hint a, footer a {
+      color: var(--link);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border);
+      transition: border-color 120ms ease, color 120ms ease;
+    }
+
+    .hint a:hover, footer a:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    @media (max-width: 480px) {
+      .wrap { padding: 2.5rem 1.25rem 3.5rem; }
+      h1 { font-size: 1.55rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="6" r="2.5"></circle>
+            <circle cx="18" cy="6" r="2.5"></circle>
+            <circle cx="12" cy="18" r="2.5"></circle>
+            <line x1="7.5" y1="7.5" x2="11" y2="16"></line>
+            <line x1="16.5" y1="7.5" x2="13" y2="16"></line>
+            <line x1="8" y1="6" x2="16" y2="6"></line>
+          </svg>
+        </span>
+        <span class="brand-name">codegraph</span>
+      </div>
+      <h1>A live, queryable knowledge graph for your codebase.</h1>
+      <p class="tagline">Local. Embeddings included. Talks to your editor over MCP.</p>
+      <div class="lang-row">
+        <span class="pill"><span class="dot"></span>TypeScript</span>
+        <span class="pill"><span class="dot"></span>JavaScript</span>
+        <span class="pill"><span class="dot"></span>TSX / JSX</span>
+        <span class="pill"><span class="dot"></span>Python</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>What it is</h2>
+      <p>Codegraph parses your repo with tree-sitter, stores every symbol and its relationships in an embedded graph database, and embeds each symbol so semantic search works out of the box.</p>
+      <p>Your AI editor calls it over MCP and gets typed graph answers instead of grep guesses: call graphs, blast radius, file context, component trees, and semantic neighbors.</p>
+    </section>
+
+    <section>
+      <h2>What you can ask</h2>
+      <ul class="ask-list">
+        <li>What calls <code>useAuth</code> in this repo?</li>
+        <li>What's the blast radius of renaming <code>format_price</code>?</li>
+        <li>Show me the component tree rooted at <code>App</code>.</li>
+        <li>Give me the file context for <code>services/auth.py</code>.</li>
+        <li>Find symbols semantically similar to a JWT auth helper.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Works with</h2>
+      <ul>
+        <li>Claude Code, Cursor, Windsurf (MCP)</li>
+        <li>OpenAI, Anthropic, Google, or local Ollama for embeddings</li>
+        <li>Node 20+ on macOS, Linux, and Windows</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Get started</h2>
+      <div class="steps">
+
+        <div class="step">
+          <div class="step-title">Install</div>
+          <div class="code-block">
+            <pre><code>npm i -g @leanlabsinnov/codegraph</code></pre>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <p class="hint">Node 20+. Then run <code>codegraph init</code> from your project directory.</p>
+        </div>
+
+        <div class="step">
+          <div class="step-title">Run the setup wizard</div>
+          <div class="code-block">
+            <pre><code>cd your-project
+codegraph init</code></pre>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <p class="hint">Interactive setup: LLM provider, live credential test, optional index, then <code>codegraph serve</code> in a second terminal and a copy-paste MCP config for Cursor, Claude Code, or Windsurf.</p>
+        </div>
+
+      </div>
+    </section>
+
+    <footer>
+      <a href="https://github.com/leanlabsinnov/codegraph">GitHub</a>
+      <a href="https://github.com/leanlabsinnov/codegraph/blob/main/docs/clients.md">Docs</a>
+      <span>MIT</span>
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const block = btn.closest(".code-block");
+        const code = block?.querySelector("code");
+        if (!code) return;
+        try {
+          await navigator.clipboard.writeText(code.innerText);
+          const prev = btn.textContent;
+          btn.textContent = "Copied";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = prev;
+            btn.classList.remove("copied");
+          }, 1400);
+        } catch {
+          btn.textContent = "Press \u2318C";
+        }
+      });
+    });
+  </script>
+</body>
+</html>

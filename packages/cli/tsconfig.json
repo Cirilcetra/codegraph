@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@codegraph/shared": ["../shared/src/index.ts"],
+      "@codegraph/graph-db": ["../graph-db/src/index.ts"],
+      "@codegraph/llm-router": ["../llm-router/src/index.ts"],
+      "@codegraph/ingestion": ["../ingestion/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

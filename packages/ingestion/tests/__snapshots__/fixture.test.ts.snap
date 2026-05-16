@@ -1,0 +1,23 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sample-app fixture extraction > walks the repo and emits a graph snapshot 1`] = `
+{
+  "edgeCounts": {
+    "CALLS": 10,
+    "DEFINES": 42,
+    "EXPORTS": 30,
+    "IMPORTS": 13,
+    "INHERITS": 1,
+    "RENDERS": 3,
+  },
+  "nodeCounts": {
+    "Class": 3,
+    "Component": 4,
+    "File": 14,
+    "Function": 9,
+    "Interface": 6,
+    "Route": 7,
+    "Variable": 13,
+  },
+}
+`;

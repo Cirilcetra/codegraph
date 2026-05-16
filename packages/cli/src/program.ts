@@ -1,0 +1,109 @@
+import { Command } from "commander";
+import { runConfigLlmSet, runConfigLlmTest, runConfigShow } from "./commands/config.js";
+import { runDoctorCommand } from "./commands/doctor.js";
+import { runIndexCommand, runStatusCommand, runWipeCommand } from "./commands/index.js";
+import { runInitCommand } from "./commands/init.js";
+import { runServeCommand } from "./commands/serve.js";
+import { printBanner } from "./ui.js";
+
+export function buildProgram(): Command {
+  const program = new Command();
+  program
+    .name("codegraph")
+    .description("Live, queryable knowledge graph for your codebase")
+    .version("0.1.3")
+    .option("--verbose", "Print full stack traces on error")
+    .hook("preAction", (thisCommand) => {
+      // Promote `--verbose` to an env var so the top-level error handler in bin.ts can
+      // pick it up without threading it through every command.
+      const opts = thisCommand.optsWithGlobals();
+      if (opts.verbose) process.env.CODEGRAPH_VERBOSE = "1";
+    });
+
+  // Print the banner on bare `codegraph` (no subcommand) and on `--help`.
+  program.on("--help", () => {
+    printBanner();
+  });
+
+  program
+    .command("init")
+    .description("Interactive setup wizard — LLM, credentials, index, MCP, client connect")
+    .action(async () => {
+      await runInitCommand();
+    });
+
+  program
+    .command("index")
+    .description("Parse a JS/TS repo into the local embedded graph")
+    .argument("<path>", "Path to the repo root")
+    .option("--no-embed", "Skip the embedding pass (faster, no LLM calls)")
+    .action(async (repoPath: string, opts: { embed?: boolean }) => {
+      await runIndexCommand({ repoPath, noEmbed: opts.embed === false });
+    });
+
+  program
+    .command("status")
+    .description("Show node/edge counts and embedding coverage for a repo")
+    .argument("<path>", "Path to the repo root")
+    .action(async (repoPath: string) => {
+      await runStatusCommand({ repoPath });
+    });
+
+  program
+    .command("serve")
+    .description("Boot the local MCP server (default port 3748)")
+    .option("--port <port>", "TCP port to bind", (v) => Number(v))
+    .option("--host <host>", "Host to bind (default 127.0.0.1)")
+    .option("--db-path <path>", "Override the embedded Kuzu graph directory")
+    .action(async (opts: { port?: number; host?: string; dbPath?: string }) => {
+      await runServeCommand({
+        ...(opts.port !== undefined ? { port: opts.port } : {}),
+        ...(opts.host !== undefined ? { host: opts.host } : {}),
+        ...(opts.dbPath !== undefined ? { dbPath: opts.dbPath } : {}),
+      });
+    });
+
+  program
+    .command("doctor")
+    .description("Check environment, config, LLM credentials, and Kuzu DB health")
+    .action(async () => {
+      await runDoctorCommand();
+    });
+
+  program
+    .command("wipe")
+    .description("Delete a single repo's slice (with [path]) or the entire on-disk graph")
+    .argument("[path]", "Repo path. Omit to wipe the whole graph directory.")
+    .option("--yes", "Skip the confirmation prompt", false)
+    .action(async (repoPath: string | undefined, opts: { yes?: boolean }) => {
+      await runWipeCommand({
+        ...(repoPath ? { repoPath } : {}),
+        yes: opts.yes === true,
+      });
+    });
+
+  const configCmd = program.command("config").description("Manage ~/.codegraph/config.json");
+  configCmd
+    .command("show")
+    .description("Print the resolved config")
+    .action(async () => {
+      await runConfigShow();
+    });
+  const llmCmd = configCmd.command("llm").description("Configure the LLM router");
+  llmCmd
+    .command("set [preset]")
+    .description(
+      "Set LLM preset: managed-stub | byo-openai | byo-anthropic | byo-google | local-ollama. Omit the preset to pick interactively.",
+    )
+    .action(async (preset?: string) => {
+      await runConfigLlmSet(preset);
+    });
+  llmCmd
+    .command("test")
+    .description("Run a 5-token generation + 1 embedding call against the current config")
+    .action(async () => {
+      await runConfigLlmTest();
+    });
+
+  return program;
+}
