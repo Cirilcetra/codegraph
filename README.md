@@ -1,6 +1,13 @@
-<p align="center">
-  <img src="./docs/assets/cli-welcome.png" alt="CodeGraph CLI — live, queryable knowledge graph for your codebase" width="720" />
-</p>
+<pre align="center">
+   ___          _        ___                 _
+  / __\___   __| | ___  / _ \_ __ __ _ _ __ | |__
+ / /  / _ \ / _` |/ _ \/ /_\/ '__/ _` | '_ \| '_ \
+/ /__| (_) | (_| |  __/ /_\\| | | (_| | |_) | | | |
+\____/\___/ \__,_|\___\____/|_|  \__,_| .__/|_| |_|
+                                      |_|
+
+Live, queryable knowledge graph for your codebase.
+</pre>
 
 # CodeGraph
 

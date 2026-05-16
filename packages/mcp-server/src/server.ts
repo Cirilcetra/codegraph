@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import express, { type Request, type Response, type NextFunction, Router } from "express";
-import { registerAllTools } from "./tools/index.js";
+import { ALL_TOOLS, registerAllTools } from "./tools/index.js";
 import { registerViewerApiRoutes } from "./viewer-routes.js";
 import type { Logger, ServerConfig, ToolDeps } from "./types.js";
 
@@ -164,7 +164,7 @@ export async function startSseServer(opts: StartSseServerOptions): Promise<Start
   logger?.info("codegraph mcp server listening", {
     host: address.address,
     port: address.port,
-    tools: 10,
+    tools: ALL_TOOLS.length,
   });
 
   const started: StartedSseServer = {

@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDeps } from "../types.js";
 import { affectedByTool } from "./affected-by.js";
 import { blastRadiusTool } from "./blast-radius.js";
+import { codegraphTaskTool } from "./codegraph-task.js";
 import { findCallersTool } from "./find-callers.js";
 import { findFileTool } from "./find-file.js";
 import { getComponentTreeTool } from "./get-component-tree.js";
@@ -14,6 +15,9 @@ import type { ToolDefinition, ToolInputShape } from "./types.js";
 import { jsonResult } from "./util.js";
 
 export const ALL_TOOLS: ReadonlyArray<ToolDefinition<ToolInputShape>> = [
+  // Composite tool — recommended entrypoint for most tasks
+  codegraphTaskTool,
+  // Atomic tools — available for fine-grained control
   searchSymbolTool,
   findFileTool,
   searchSemanticTool,
@@ -52,6 +56,7 @@ export function registerAllTools(server: McpServer, deps: ToolDeps): void {
 export {
   affectedByTool,
   blastRadiusTool,
+  codegraphTaskTool,
   findCallersTool,
   findFileTool,
   getComponentTreeTool,
