@@ -1,18 +1,21 @@
 import { Command } from "commander";
+import { runCacheClear, runCacheStats } from "./commands/cache.js";
 import { runConfigLlmSet, runConfigLlmTest, runConfigShow } from "./commands/config.js";
 import { runDoctorCommand } from "./commands/doctor.js";
 import { runIndexCommand, runStatusCommand, runWipeCommand } from "./commands/index.js";
 import { runInitCommand } from "./commands/init.js";
 import { runServeCommand } from "./commands/serve.js";
+import { runUpdateCommand } from "./commands/update.js";
 import { runViewCommand } from "./commands/view.js";
 import { printBanner } from "./ui.js";
+import { PACKAGE_VERSION } from "./version.js";
 
 export function buildProgram(): Command {
   const program = new Command();
   program
     .name("codegraph")
     .description("Live, queryable knowledge graph for your codebase")
-    .version("0.1.3")
+    .version(PACKAGE_VERSION)
     .option("--verbose", "Print full stack traces on error")
     .hook("preAction", (thisCommand) => {
       // Promote `--verbose` to an env var so the top-level error handler in bin.ts can
@@ -84,6 +87,20 @@ export function buildProgram(): Command {
     });
 
   program
+    .command("update")
+    .description("Check npm for a newer release and upgrade the global CLI")
+    .option("--check", "Only show installed vs latest version; do not install")
+    .option("--yes", "Skip confirmation and run npm install -g immediately")
+    .option("--tag <tag>", "npm dist-tag to install (default: latest)", "latest")
+    .action(async (opts: { check?: boolean; yes?: boolean; tag?: string }) => {
+      await runUpdateCommand({
+        check: opts.check === true,
+        yes: opts.yes === true,
+        ...(opts.tag !== undefined ? { tag: opts.tag } : {}),
+      });
+    });
+
+  program
     .command("wipe")
     .description("Delete a single repo's slice (with [path]) or the entire on-disk graph")
     .argument("[path]", "Repo path. Omit to wipe the whole graph directory.")
@@ -93,6 +110,20 @@ export function buildProgram(): Command {
         ...(repoPath ? { repoPath } : {}),
         yes: opts.yes === true,
       });
+    });
+
+  const cacheCmd = program.command("cache").description("Manage the semantic answer cache");
+  cacheCmd
+    .command("stats")
+    .description("Show semantic cache entry count and file path")
+    .action(async () => {
+      await runCacheStats();
+    });
+  cacheCmd
+    .command("clear")
+    .description("Delete all semantic cache entries")
+    .action(async () => {
+      await runCacheClear();
     });
 
   const configCmd = program.command("config").description("Manage ~/.codegraph/config.json");

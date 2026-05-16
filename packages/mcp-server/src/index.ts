@@ -1,6 +1,13 @@
 export { startMcpServer, type StartMcpServerOptions } from "./bootstrap.js";
 export { buildCacheKey, InMemoryCache, memoizeJson } from "./cache.js";
 export {
+  SemanticCache,
+  computeGraphContentHash,
+  defaultSemanticCachePath,
+  type SemanticCacheEntry,
+  type SemanticCacheStats,
+} from "./semantic-cache.js";
+export {
   defaultConfigPath,
   MCP_PORT,
   readCodegraphConfig,
@@ -24,9 +31,11 @@ export type {
   EmbeddingNamespace,
   GraphClient,
   GraphRow,
+  GraphStats,
   LlmMessage,
   LlmRouter,
   Logger,
+  SemanticAnswerCache,
   ServerConfig,
   ToolCache,
   ToolDeps,

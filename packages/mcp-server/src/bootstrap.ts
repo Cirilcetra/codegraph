@@ -7,8 +7,9 @@ import {
   resolveServerConfig,
 } from "./config.js";
 import { createConsoleLogger } from "./logger.js";
+import { SemanticCache, computeGraphContentHash } from "./semantic-cache.js";
 import { type StartedSseServer, startSseServer } from "./server.js";
-import type { GraphClient, LlmRouter, ServerConfig, ToolDeps } from "./types.js";
+import type { GraphClient, GraphStats, LlmRouter, SemanticAnswerCache, ServerConfig, ToolDeps } from "./types.js";
 
 export interface StartMcpServerOptions {
   /** Port override; defaults to the value in config or {@link MCP_PORT}. */
@@ -56,12 +57,36 @@ export async function startMcpServer(
   const cache = options.deps?.cache ?? new InMemoryCache();
   const graph = options.deps?.graph ?? (await loadGraphClient(dbPath));
   const llm = options.deps?.llm ?? (await loadLlmRouter(options.configPath ?? defaultConfigPath()));
+  const semanticCache: SemanticAnswerCache =
+    options.deps?.semanticCache ?? SemanticCache.forDefaultPath();
+
+  // Lazily-computed graph stats for semantic cache invalidation. We cache the stats
+  // object for 30s so repeated tool calls in the same session don't hammer the graph.
+  let cachedStats: { value: GraphStats; expiresAt: number } | null = null;
+  async function graphStats(): Promise<GraphStats> {
+    if (cachedStats && cachedStats.expiresAt > Date.now()) return cachedStats.value;
+    const rows = await graph.query<{ kind: string; count: number }>(
+      "MATCH (n:Symbol) RETURN n.kind AS kind, count(n) AS count",
+    );
+    const edgeRows = await graph.query<{ kind: string; count: number }>(
+      "MATCH ()-[r]->() RETURN type(r) AS kind, count(r) AS count",
+    );
+    const nodes: Record<string, number> = {};
+    for (const r of rows) nodes[r.kind] = Number(r.count);
+    const edges: Record<string, number> = {};
+    for (const r of edgeRows) edges[r.kind] = Number(r.count);
+    const value: GraphStats = { nodes, edges };
+    cachedStats = { value, expiresAt: Date.now() + 30_000 };
+    return value;
+  }
 
   const deps: ToolDeps = {
     graph,
     llm,
     cache,
     cacheTtlSeconds: config.cacheTtlSeconds,
+    semanticCache,
+    graphStats,
     logger,
   };
   return startSseServer({ deps, config, viewerDir: options.viewerDir });

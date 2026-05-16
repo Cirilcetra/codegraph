@@ -54,6 +54,8 @@ See [client setup docs](https://github.com/Cirilcetra/codegraph/blob/main/docs/c
 | `codegraph wipe [path]` | Delete a repo's graph rows (`--yes` skips prompt) |
 | `codegraph serve [--port N] [--host H]` | Boot the MCP server (default `:3748`) |
 | `codegraph doctor` | Health check: Node, config, API keys, Kuzu, LLM |
+| `codegraph update` | Check npm for a newer release and upgrade the global CLI |
+| `codegraph update --check` | Show installed vs latest without installing |
 | `codegraph config show` | Print resolved `~/.codegraph/config.json` |
 | `codegraph config llm set [preset]` | Switch LLM preset (interactive picker if no arg) |
 | `codegraph config llm test` | Round-trip the configured provider |

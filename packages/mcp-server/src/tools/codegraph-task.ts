@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import type { ToolDefinition } from "./types.js";
-import { cachedJsonResult } from "./util.js";
+import { cachedJsonResult, jsonResult } from "./util.js";
 import type { ToolDeps } from "../types.js";
 
 const BUDGET_LIMITS = { small: 5, medium: 15, large: 40 } as const;
@@ -442,6 +442,49 @@ export const codegraphTaskTool: ToolDefinition<typeof inputSchema> = {
   },
   handler: async ({ intent, target, path, budget }, deps) => {
     const limit = BUDGET_LIMITS[budget];
+
+    // --- Semantic cache check ---
+    // Try to serve the answer from the semantic cache before running any graph queries or
+    // local LLM calls. A hit requires both a similar question embedding and a matching
+    // graph content hash (so stale answers are never returned after re-indexing).
+    if (deps.semanticCache && deps.graphStats) {
+      try {
+        const question = `${intent}:${target}${path ? `:${path}` : ""}`;
+        const [embedding] = await deps.llm.embed([question]);
+        if (embedding) {
+          const graphStats = await deps.graphStats();
+          const { computeGraphContentHash } = await import("../semantic-cache.js");
+          const graphHash = computeGraphContentHash(graphStats);
+          const cached = await deps.semanticCache.get(embedding, graphHash);
+          if (cached !== null) {
+            const parsed = JSON.parse(cached) as unknown;
+            return jsonResult({ ...((parsed as Record<string, unknown>) ?? {}), _fromSemanticCache: true });
+          }
+
+          // Cache miss — run the intent DAG and store the result
+          return cachedJsonResult(
+            "codegraph_task",
+            { intent, target, path, budget },
+            deps,
+            async () => {
+              let result: unknown;
+              switch (intent) {
+                case "explain": result = await handleExplain(target, path, limit, deps); break;
+                case "impact":  result = await handleImpact(target, path, limit, deps);  break;
+                case "trace":   result = await handleTrace(target, path, limit, deps);   break;
+                case "review":  result = await handleReview(target, path, limit, deps);  break;
+              }
+              // Store in semantic cache asynchronously — don't block the response
+              void deps.semanticCache!.set(embedding, JSON.stringify(result), graphHash);
+              return result;
+            },
+          );
+        }
+      } catch {
+        // Semantic cache errors are non-fatal — fall through to normal execution
+      }
+    }
+
     return cachedJsonResult(
       "codegraph_task",
       { intent, target, path, budget },

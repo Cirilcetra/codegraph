@@ -95,6 +95,9 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<void> 
         if (!bars.embed) bars.embed = new ProgressBar("embedding", event.total);
         bars.embed.update(event.embedded);
       }
+      if (event.type === "enrich") {
+        console.log(kleur.dim(`enriched ${event.enriched} symbols`));
+      }
     },
   });
 
@@ -110,7 +113,7 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<void> 
   );
   console.log(
     kleur.dim(
-      `  parsed=${result.parsedFiles}  failed=${result.failedFiles}  embeddings=${result.embeddings}  dropped_edges=${result.droppedEdges}`,
+      `  parsed=${result.parsedFiles}  failed=${result.failedFiles}  embeddings=${result.embeddings}  enriched=${result.enriched}  dropped_edges=${result.droppedEdges}`,
     ),
   );
 }

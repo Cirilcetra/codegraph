@@ -65,6 +65,18 @@ export interface ToolCache {
   close?(): Promise<void>;
 }
 
+/** Semantic answer cache — optional, surfaced to composite tools only. */
+export interface SemanticAnswerCache {
+  get(questionEmbedding: number[], graphContentHash: string): Promise<string | null>;
+  set(questionEmbedding: number[], answer: string, graphContentHash: string): Promise<void>;
+}
+
+/** Provides a content hash of the current graph state for cache invalidation. */
+export interface GraphStats {
+  nodes: Record<string, number>;
+  edges: Record<string, number>;
+}
+
 /** Bundle of services passed to every tool handler. */
 export interface ToolDeps {
   graph: GraphClient;
@@ -72,6 +84,10 @@ export interface ToolDeps {
   cache: ToolCache;
   /** TTL for cached tool results, in seconds. Defaults to 30. */
   cacheTtlSeconds?: number;
+  /** Optional semantic answer cache. When present, codegraph_task checks it first. */
+  semanticCache?: SemanticAnswerCache;
+  /** Snapshot of graph stats for content-hash cache invalidation. Fetched lazily. */
+  graphStats?: () => Promise<GraphStats>;
   logger?: Logger;
 }
 

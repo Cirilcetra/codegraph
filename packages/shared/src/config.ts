@@ -75,7 +75,7 @@ export const DEFAULT_CONFIG: CodegraphConfig = {
   data: {},
 };
 
-export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" | "embeddings">> = {
+export const LLM_PRESETS: Record<string, Pick<LlmConfig, "mode" | "generation" | "embeddings" | "localReasoning">> = {
   "managed-stub": {
     mode: "managed",
     generation: { provider: "openai", model: "gpt-4o-mini" },
