@@ -49,6 +49,17 @@ Requires **Node.js 20+**. Works on macOS, Linux, and Windows.
 
 ## Quickstart
 
+The fastest way to get started is `codegraph run` — a single command that handles setup, indexing, and serving:
+
+```bash
+codegraph run ~/my-project             # setup + index + serve
+codegraph run ~/my-project --watch     # …and auto re-index on file changes
+```
+
+It will prompt for an LLM provider and API key if you haven't configured one yet, run a quick self-test, incrementally index the repo, and boot the MCP server.
+
+### Manual setup (step by step)
+
 ```bash
 # 1. Pick an LLM provider
 codegraph config llm set byo-openai        # also: byo-anthropic, byo-google, local-ollama
@@ -74,7 +85,10 @@ Then point your AI client at `http://127.0.0.1:3748/mcp` with the bearer token. 
 
 | Command | Description |
 |---|---|
+| `codegraph run <path>` | All-in-one: setup, incremental index, serve. Add `--watch` to auto re-index on changes |
+| `codegraph run <path> --watch` | Same as above, plus watches for file changes with 2s debounce |
 | `codegraph index <path>` | Walk the repo, parse JS/TS/Python, embed every symbol, write to the graph |
+| `codegraph index <path> --incremental` | Only re-index files that changed since last run |
 | `codegraph index <path> --no-embed` | Parse only — faster, semantic search disabled |
 | `codegraph status <path>` | Node/edge counts and embedding coverage for the indexed repo |
 | `codegraph wipe [path]` | Delete a repo's graph rows (`--yes` skips confirmation), or the whole graph dir |
@@ -231,7 +245,8 @@ For client-specific issues (token config, SSE connection, Cursor MCP setup), see
 
 ## Roadmap
 
-- [ ] Incremental delta re-indexing on git push (Phase 3)
+- [x] Incremental delta re-indexing (`codegraph run --watch` / `codegraph index --incremental`)
+- [x] All-in-one `codegraph run` command with auto-setup, serve, and file watcher
 - [ ] HNSW vector index (blocked on Kuzu upstream fixes #5965 / #6040)
 - [ ] Web-based graph visualizer (Phase 4)
 - [ ] Managed hosted option

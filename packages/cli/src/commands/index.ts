@@ -11,6 +11,7 @@ import { ProgressBar, makeSpinner, renderStatusTables } from "../ui.js";
 export interface IndexCommandOptions {
   repoPath: string;
   noEmbed?: boolean;
+  incremental?: boolean | undefined;
 }
 
 /**
@@ -78,9 +79,17 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<void> 
     graphDb,
     ...(router ? { router } : {}),
     skipEmbeddings: opts.noEmbed === true || router === undefined,
+    incremental: opts.incremental,
     onProgress: (event) => {
       if (event.type === "walk") {
         console.log(kleur.dim(`walked   ${event.files} files`));
+      }
+      if (event.type === "incremental") {
+        console.log(
+          kleur.dim(
+            `incremental: ${event.changed} changed, ${event.added} new, ${event.deleted} deleted, ${event.unchanged} unchanged`,
+          ),
+        );
       }
       if (event.type === "parse") {
         if (!bars.parse) bars.parse = new ProgressBar("parsing", event.total);
@@ -111,9 +120,12 @@ export async function runIndexCommand(opts: IndexCommandOptions): Promise<void> 
       `✓ Indexed ${result.nodes} nodes, ${result.edges} edges in ${(result.durationMs / 1000).toFixed(2)}s`,
     ),
   );
+  const incrementalInfo = result.skippedFiles > 0
+    ? `  skipped=${result.skippedFiles}  changed=${result.changedFiles}  deleted=${result.deletedFiles}`
+    : "";
   console.log(
     kleur.dim(
-      `  parsed=${result.parsedFiles}  failed=${result.failedFiles}  embeddings=${result.embeddings}  enriched=${result.enriched}  dropped_edges=${result.droppedEdges}`,
+      `  parsed=${result.parsedFiles}  failed=${result.failedFiles}  embeddings=${result.embeddings}  enriched=${result.enriched}  dropped_edges=${result.droppedEdges}${incrementalInfo}`,
     ),
   );
 }

@@ -10,6 +10,7 @@ import { runGenerateAgentsMdCommand } from "./commands/generate-agents-md.js";
 import { runHistoryIngestCommand } from "./commands/history.js";
 import { runIndexCommand, runStatusCommand, runWipeCommand } from "./commands/index.js";
 import { runInitCommand } from "./commands/init.js";
+import { runRunCommand } from "./commands/run.js";
 import {
   runMemoryExportCommand,
   runMemoryIngestCommand,
@@ -50,12 +51,29 @@ export function buildProgram(): Command {
     });
 
   program
+    .command("run")
+    .description("All-in-one: setup, index, serve, and optionally watch for changes")
+    .argument("<path>", "Path to the repo root")
+    .option("--watch", "Watch for file changes and re-index automatically")
+    .option("--no-embed", "Skip embeddings (faster, no semantic search)")
+    .option("--port <port>", "MCP server port (default 3748)", (v) => Number(v))
+    .action(async (repoPath: string, opts: { watch?: boolean; embed?: boolean; port?: number }) => {
+      await runRunCommand({
+        repoPath,
+        watch: opts.watch,
+        noEmbed: opts.embed === false,
+        ...(opts.port !== undefined ? { port: opts.port } : {}),
+      });
+    });
+
+  program
     .command("index")
     .description("Parse a JS/TS repo into the local embedded graph")
     .argument("<path>", "Path to the repo root")
     .option("--no-embed", "Skip the embedding pass (faster, no LLM calls)")
-    .action(async (repoPath: string, opts: { embed?: boolean }) => {
-      await runIndexCommand({ repoPath, noEmbed: opts.embed === false });
+    .option("--incremental", "Only re-index files that changed since last run")
+    .action(async (repoPath: string, opts: { embed?: boolean; incremental?: boolean }) => {
+      await runIndexCommand({ repoPath, noEmbed: opts.embed === false, incremental: opts.incremental });
     });
 
   program

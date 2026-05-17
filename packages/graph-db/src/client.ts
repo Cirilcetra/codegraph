@@ -262,6 +262,25 @@ export class GraphDb {
   }
 
   /**
+   * Returns a map of `path -> contentHash` for every File node in the repo. Used by
+   * incremental indexing to skip unchanged files.
+   */
+  async getFileHashes(repoId: string): Promise<Map<string, string>> {
+    await this.connect();
+    const result = await this.query<{ path: string; contentHash: string }>(
+      "MATCH (n:Symbol) WHERE n.repoId = $repoId AND n.kind = 'File' RETURN n.path AS path, n.contentHash AS contentHash",
+      { repoId },
+    );
+    const map = new Map<string, string>();
+    for (const row of result.data) {
+      if (row.path && row.contentHash) {
+        map.set(row.path, row.contentHash);
+      }
+    }
+    return map;
+  }
+
+  /**
    * Deletes all nodes (and incident edges via DETACH DELETE) for a repo. If `paths` is
    * provided, restricts the delete to nodes whose `path` is in the list - used by
    * incremental re-indexing.

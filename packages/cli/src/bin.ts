@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { CommanderError } from "commander";
+import { loadDotEnv } from "./env-loader.js";
 import { buildProgram } from "./program.js";
 import { renderError } from "./ui.js";
+
+await loadDotEnv();
 
 const program = buildProgram();
 

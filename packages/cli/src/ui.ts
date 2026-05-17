@@ -53,6 +53,7 @@ export function makeSpinner(text: string): Ora {
  */
 export class ProgressBar {
   private lastRender = 0;
+  private completed = false;
   private readonly width: number;
   constructor(
     private readonly label: string,
@@ -63,13 +64,14 @@ export class ProgressBar {
   }
 
   update(current: number): void {
-    if (this.total <= 0) return;
+    if (this.total <= 0 || this.completed) return;
     if (process.stdout.isTTY !== true) {
       // Non-TTY: print every 25th step so logs stay short but show progress.
       if (current === this.total || current - this.lastRender >= 25) {
         process.stdout.write(`${kleur.dim(`${this.label}: ${current}/${this.total}`)}\n`);
         this.lastRender = current;
       }
+      if (current >= this.total) this.completed = true;
       return;
     }
     const ratio = Math.min(1, current / this.total);
@@ -79,7 +81,10 @@ export class ProgressBar {
     process.stdout.write(
       `\r${kleur.cyan(this.label.padEnd(10))} ${kleur.cyan(bar)} ${pct}  ${current}/${this.total}`,
     );
-    if (current >= this.total) process.stdout.write("\n");
+    if (current >= this.total) {
+      process.stdout.write("\n");
+      this.completed = true;
+    }
   }
 
   done(): void {

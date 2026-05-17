@@ -1,6 +1,6 @@
 {
   "name": "@leanlabsinnov/codegraph",
-  "version": "1.1.10",
+  "version": "1.1.11",
   "description": "Live, queryable knowledge graph for your codebase. Indexes JS/TS into an embedded graph DB with embeddings and exposes an MCP server Claude Code and Cursor can call.",
   "keywords": [
     "mcp",
@@ -59,6 +59,7 @@
     "@modelcontextprotocol/sdk": "^1.29.0",
     "ai": "^4.3.16",
     "boxen": "^8.0.1",
+    "chokidar": "^5.0.0",
     "cli-table3": "^0.6.5",
     "commander": "^14.0.0",
     "express": "^5.0.1",

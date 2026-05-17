@@ -25,7 +25,10 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html { scroll-behavior: smooth; }
+    html {
+      scroll-behavior: smooth;
+      overflow-x: clip;
+    }
 
     body {
       font-family: ui-sans-serif, system-ui, -apple-system, "Inter", sans-serif;
@@ -35,6 +38,7 @@
       font-size: 15px;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
+      overflow-wrap: break-word;
     }
 
     .wrap {
@@ -42,6 +46,59 @@
       margin: 0 auto;
       padding: 4rem 1.5rem 5rem;
     }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .site-nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      align-items: center;
+    }
+
+    .site-nav a {
+      color: var(--link);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border);
+      transition: border-color 120ms ease, color 120ms ease;
+    }
+
+    .site-nav a:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .site-nav a[aria-current="page"] {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .site-nav-toggle {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0.4rem 0.7rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .site-nav-toggle:hover { border-color: var(--border-hi); }
 
     header { margin-bottom: 3rem; }
 
@@ -104,6 +161,21 @@
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
+    }
+
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+    }
+
+    .table-scroll .bench-table {
+      border: none;
+      border-radius: 0;
+      min-width: 26rem;
     }
 
     .bench-table {
@@ -315,7 +387,12 @@
     }
 
     .code-block:hover .copy-btn,
-    .copy-btn:focus { opacity: 1; }
+    .copy-btn:focus,
+    .copy-btn:focus-visible { opacity: 1; }
+
+    @media (hover: none) {
+      .copy-btn { opacity: 1; }
+    }
 
     .copy-btn:hover {
       color: var(--text);
@@ -330,14 +407,14 @@
       margin-top: 0.45rem;
     }
 
-    .hint a, footer a {
+    .hint a {
       color: var(--link);
       text-decoration: none;
       border-bottom: 1px solid var(--border);
       transition: border-color 120ms ease, color 120ms ease;
     }
 
-    .hint a:hover, footer a:hover {
+    .hint a:hover {
       color: var(--text);
       border-color: var(--border-hi);
     }
@@ -453,72 +530,6 @@
       max-width: 44ch;
     }
 
-    .accordion {
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      overflow: hidden;
-    }
-
-    .accordion details {
-      border-bottom: 1px solid var(--border);
-    }
-
-    .accordion details:last-child { border-bottom: none; }
-
-    .accordion summary {
-      list-style: none;
-      cursor: pointer;
-      padding: 0.75rem 1rem;
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: var(--text);
-      background: var(--surface);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      user-select: none;
-    }
-
-    .accordion summary::-webkit-details-marker { display: none; }
-
-    .accordion summary::after {
-      content: "+";
-      font-size: 1rem;
-      font-weight: 400;
-      color: var(--muted);
-      line-height: 1;
-    }
-
-    .accordion details[open] summary::after { content: "−"; }
-
-    .accordion details[open] summary {
-      border-bottom: 1px solid var(--border);
-    }
-
-    .accordion-body {
-      padding: 0.85rem 1rem 1rem;
-      font-size: 0.85rem;
-      color: var(--accent);
-    }
-
-    .accordion-body p { margin-bottom: 0.65rem; }
-
-    .accordion-body .code-block { margin: 0.5rem 0; }
-
-    .accordion-body .code-block pre {
-      padding: 0.75rem 2.4rem 0.75rem 0.85rem;
-      font-size: 0.75rem;
-    }
-
-    .accordion-body ul {
-      margin-top: 0.35rem;
-    }
-
-    .accordion-body ul li {
-      font-size: 0.8rem;
-      padding: 0.25rem 0 0.25rem 1rem;
-    }
-
     footer {
       margin-top: 3rem;
       padding-top: 1.5rem;
@@ -531,14 +542,87 @@
       align-items: center;
     }
 
-    @media (max-width: 480px) {
-      .wrap { padding: 2.5rem 1.25rem 3.5rem; }
-      .ascii-logo { font-size: 0.42rem; }
+    footer a {
+      color: var(--link);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border);
+      transition: border-color 120ms ease, color 120ms ease;
+    }
+
+    footer a:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    footer a[aria-current="page"] {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    @media (max-width: 640px) {
+      .wrap { padding: 2.75rem 1.15rem 3.75rem; }
+      body { font-size: 14px; }
+      header { margin-bottom: 2.25rem; }
+      .site-nav {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0;
+        margin-bottom: 2rem;
+      }
+
+      .site-nav-toggle { display: inline-flex; }
+
+      .site-nav-links {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.65rem;
+        padding-top: 0.85rem;
+      }
+
+      .site-nav.is-open .site-nav-links { display: flex; }
+      .savings-headline { font-size: 0.875rem; }
+      .savings-detail { max-width: none; }
+      .flowchart { max-width: none; }
+      .fc-core-grid { grid-template-columns: 1fr; }
+      .fc-core { padding: 1.1rem 0.75rem 0.75rem; }
+      .fc-node, .fc-tile { font-size: 0.78rem; }
+      .stat-row { gap: 0.5rem; }
+      .stat { padding: 0.65rem 0.75rem; }
+      .stat-value { font-size: 1.2rem; }
+      .bench-table { font-size: 0.72rem; }
+      .bench-table th,
+      .bench-table td { padding: 0.45rem 0.55rem; }
+      .code-block pre {
+        font-size: 0.75rem;
+        padding: 0.75rem 2.35rem 0.75rem 0.85rem;
+      }
+      .step-title { font-size: 0.9rem; flex-wrap: wrap; }
+      footer { gap: 0.85rem 1.1rem; }
+    }
+
+    @media (max-width: 400px) {
+      .wrap { padding: 2.25rem 1rem 3.25rem; }
+      .ascii-logo { font-size: 0.38rem; }
+      .stat-row { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="wrap">
+    <nav class="site-nav" aria-label="Site">
+      <button type="button" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav-menu">
+        <span class="site-nav-toggle-label">Menu</span>
+      </button>
+      <div class="site-nav-links" id="site-nav-menu">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="docs.html">Docs</a>
+        <a href="performance.html">Performance</a>
+        <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
+      </div>
+    </nav>
+
     <header>
       <pre class="ascii-logo" aria-label="codegraph">   ___          _        ___                 _
   / __\___   __| | ___  / _ \_ __ __ _ _ __ | |__
@@ -572,17 +656,25 @@
             <pre><code>npm i -g @leanlabsinnov/codegraph</code></pre>
             <button class="copy-btn" type="button" data-copy>Copy</button>
           </div>
-          <p class="hint">Node 20+. Then run <code>codegraph init</code> from your project directory.</p>
+          <p class="hint">Node 20+. One command gets you from zero to serving.</p>
         </div>
 
         <div class="step">
-          <div class="step-title">Run the setup wizard</div>
+          <div class="step-title">Run — setup, index, and serve in one command</div>
           <div class="code-block">
-            <pre><code>cd your-project
-codegraph init</code></pre>
+            <pre><code>codegraph run .</code></pre>
             <button class="copy-btn" type="button" data-copy>Copy</button>
           </div>
-          <p class="hint">Interactive setup: LLM provider, live credential test, optional index, then <code>codegraph serve</code> in a second terminal and a copy-paste MCP config for Cursor, Claude Code, or Windsurf.</p>
+          <p class="hint">Prompts for an LLM provider if unconfigured, persists keys to <code>~/.codegraph/.env</code>, runs a quick self-test, incrementally indexes the repo, and boots the MCP server with a live spinner. Add <code>--watch</code> to auto re-index on file changes.</p>
+        </div>
+
+        <div class="step">
+          <div class="step-title">Or use the interactive wizard</div>
+          <div class="code-block">
+            <pre><code>codegraph init</code></pre>
+            <button class="copy-btn" type="button" data-copy>Copy</button>
+          </div>
+          <p class="hint">Step-by-step guided setup: LLM provider, live credential test, optional index, then <code>codegraph serve</code> in a second terminal and a copy-paste MCP config for Cursor, Claude Code, or Windsurf. <a href="docs.html">Post-install: MCP check, Cursor &amp; Claude rules →</a></p>
         </div>
 
       </div>
@@ -663,25 +755,27 @@ codegraph init</code></pre>
         </div>
       </div>
 
-      <table class="bench-table">
-        <thead>
-          <tr>
-            <th>Question</th>
-            <th>Direct (in)</th>
-            <th>MCP (in)</th>
-            <th>Tools</th>
-            <th>Saved</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>Q1</td><td>50,322</td><td>8,978</td><td>6</td><td class="bench-win">82%</td></tr>
-          <tr><td>Q2</td><td>50,327</td><td>5,533</td><td>3</td><td class="bench-win">89%</td></tr>
-          <tr><td>Q3</td><td>50,324</td><td>9,766</td><td>2</td><td class="bench-win">81%</td></tr>
-          <tr><td>Q4</td><td>50,323</td><td>2,229</td><td>1</td><td class="bench-win">96%</td></tr>
-          <tr><td>Q5</td><td>50,324</td><td>11,912</td><td>5</td><td class="bench-win">76%</td></tr>
-          <tr class="bench-total"><td>Total</td><td>251,620</td><td>38,418</td><td>17</td><td class="bench-win">85%</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Benchmark results table">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th>Question</th>
+              <th>Direct (in)</th>
+              <th>MCP (in)</th>
+              <th>Tools</th>
+              <th>Saved</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Q1</td><td>50,322</td><td>8,978</td><td>6</td><td class="bench-win">82%</td></tr>
+            <tr><td>Q2</td><td>50,327</td><td>5,533</td><td>3</td><td class="bench-win">89%</td></tr>
+            <tr><td>Q3</td><td>50,324</td><td>9,766</td><td>2</td><td class="bench-win">81%</td></tr>
+            <tr><td>Q4</td><td>50,323</td><td>2,229</td><td>1</td><td class="bench-win">96%</td></tr>
+            <tr><td>Q5</td><td>50,324</td><td>11,912</td><td>5</td><td class="bench-win">76%</td></tr>
+            <tr class="bench-total"><td>Total</td><td>251,620</td><td>38,418</td><td>17</td><td class="bench-win">85%</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <p class="bench-note">Cost on <code>gpt-4o-mini</code> ($0.15 / M in, $0.60 / M out): <strong style="color: var(--text); font-weight: 500;">$0.0387 → $0.0062</strong> across all five questions — and <strong style="color:var(--cyan);font-weight:500">38% faster</strong> end-to-end. The same run on local <code>llama3.1:8b</code> via Ollama saves 63% of prompt tokens at <strong style="color:var(--text);font-weight:500">$0 marginal cost</strong>. <a href="performance.html" style="color:var(--link);text-decoration:none;border-bottom:1px solid var(--border)">See full breakdown →</a></p>
     </section>
@@ -700,156 +794,44 @@ codegraph init</code></pre>
     </section>
 
     <section>
-      <h2>Advanced setup</h2>
-      <div class="accordion">
-        <details>
-          <summary>MCP endpoint &amp; auth</summary>
-          <div class="accordion-body">
-            <p>Server URL: <code>http://127.0.0.1:3748/mcp</code>. Bearer token in <code>~/.codegraph/config.json</code> (<code>mcpToken</code> or <code>server.bearerToken</code>).</p>
-            <div class="code-block">
-              <pre><code>jq -r '.mcpToken // .server.bearerToken' ~/.codegraph/config.json</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p class="hint">Health check: <code>curl -sf http://127.0.0.1:3748/healthz</code>. Override port with <code>codegraph serve --port N</code> or <code>CODEGRAPH_PORT</code>.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Cursor</summary>
-          <div class="accordion-body">
-            <p>Create <code>.cursor/mcp.json</code> in your project (or <code>~/.cursor/mcp.json</code> globally):</p>
-            <div class="code-block">
-              <pre><code>{
-  "mcpServers": {
-    "codegraph": {
-      "url": "http://127.0.0.1:3748/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_TOKEN"
-      }
-    }
-  }
-}</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p class="hint">Settings → MCP — <code>codegraph</code> should show connected with 26 tools. Run <code>codegraph serve</code> first.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Claude Code</summary>
-          <div class="accordion-body">
-            <p>CLI shortcut:</p>
-            <div class="code-block">
-              <pre><code>claude mcp add --transport sse codegraph \
-  http://127.0.0.1:3748/mcp \
-  --header "Authorization: Bearer YOUR_TOKEN"</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p>Or add <code>.mcp.json</code> at the project root with <code>type: "sse"</code> and the same URL + headers. Type <code>/mcp</code> to verify 26 tools.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Windsurf</summary>
-          <div class="accordion-body">
-            <p>Edit <code>~/.codeium/windsurf/mcp_config.json</code>:</p>
-            <div class="code-block">
-              <pre><code>{
-  "mcpServers": {
-    "codegraph": {
-      "serverUrl": "http://127.0.0.1:3748/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_TOKEN"
-      }
-    }
-  }
-}</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p class="hint">Restart Windsurf or run <code>/refresh-tools</code> in Cascade.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Manual setup &amp; troubleshooting</summary>
-          <div class="accordion-body">
-            <p>Skip the wizard when you need fine control:</p>
-            <div class="code-block">
-              <pre><code>codegraph config llm set byo-openai
-export OPENAI_API_KEY=sk-...
-codegraph config llm test
-codegraph index ~/my-project
-codegraph serve</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <ul>
-              <li><code>codegraph doctor</code> — Node, config, API keys, Kuzu, LLM round-trip</li>
-              <li>401/403 — wrong or missing bearer token; re-read config and update client</li>
-              <li>ECONNREFUSED — server not running; start <code>codegraph serve</code></li>
-              <li>Re-index after switching LLM provider (embedding namespace changes)</li>
-            </ul>
-            <p class="hint" style="margin-top: 0.75rem;"><a href="https://github.com/Cirilcetra/codegraph/blob/main/docs/clients.md">Full client setup guide</a> on GitHub.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Meaning, history &amp; memory</summary>
-          <div class="accordion-body">
-            <p>The graph isn't just code structure — these commands layer in the rest of your codebase context.</p>
-            <div class="code-block">
-              <pre><code>codegraph generate agents-md            # auto-write AGENTS.md from the graph
-codegraph features build                # cluster + name features (Louvain + LLM)
-codegraph features list
-codegraph history ingest --since 90     # commits, authors, co-change pairs
-codegraph coverage ingest lcov.info     # lcov / cobertura / jest summary
-codegraph errors ingest --sentry        # production error frequency
-codegraph remember formatPrice "always round before display"
-codegraph memory ingest                 # distill chats + decisions
-codegraph memory promote                # raw → team-shareable .codegraph/memory/</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p class="hint">Each layer adds new MCP tools: <code>explain</code>, <code>find_stale_docs</code>, <code>describe_feature</code>, <code>who_owns</code>, <code>recent_changes</code>, <code>co_change_partners</code>, <code>coverage</code>, <code>health</code>, <code>recall</code>, <code>recent_decisions</code>, <code>search_memory</code>.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Local brain (SLM orchestrator)</summary>
-          <div class="accordion-body">
-            <p>A small local model plans tool calls, prunes context, and validates frontier-model output before it reaches your editor. Routes ~80% of questions without ever calling Claude or GPT-4.</p>
-            <div class="code-block">
-              <pre><code>codegraph brain models          # detect Ollama + recommend a model for your hardware
-codegraph brain start           # boot the local orchestrator
-codegraph brain stats           # tokens + cost saved vs an all-frontier baseline</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p>Adds deterministic refactor tools to MCP — no LLM in the loop:</p>
-            <ul>
-              <li><code>rename_symbol</code> — graph-aware rename across every caller</li>
-              <li><code>extract_module</code> — move symbols and update imports</li>
-              <li><code>find_dead_code</code> — zero incoming edges, not exported, not in tests</li>
-              <li><code>codegraph_plan</code> / <code>codegraph_execute</code> — structured plans the editor can review before running</li>
-            </ul>
-            <p class="hint">Recipes by RAM: 8 GB → <code>phi-3-mini</code>, 16 GB → <code>qwen2.5-coder:7b</code>, 32 GB+ → <code>qwen2.5-coder:14b</code>.</p>
-          </div>
-        </details>
-        <details>
-          <summary>Uninstall</summary>
-          <div class="accordion-body">
-            <p>Remove the CLI, local graph data, and client config:</p>
-            <div class="code-block">
-              <pre><code>npm uninstall -g @leanlabsinnov/codegraph
-rm -rf ~/.codegraph</code></pre>
-              <button class="copy-btn" type="button" data-copy>Copy</button>
-            </div>
-            <p class="hint">Also delete the <code>codegraph</code> entry from <code>.cursor/mcp.json</code>, <code>.mcp.json</code>, or <code>~/.codeium/windsurf/mcp_config.json</code> if you added one. Stop any running <code>codegraph serve</code> process first.</p>
-          </div>
-        </details>
-      </div>
+      <h2>Setup guide</h2>
+      <p>The fastest path is <code>codegraph run .</code> — it handles config, keys, indexing, and serving in one go. Add <code>--watch</code> to auto re-index when files change. If you used <code>codegraph init</code> instead, keep <code>codegraph serve</code> running, confirm MCP shows 26 tools, then add project rules so your assistant reaches for the graph before dumping files into context.</p>
+      <p class="hint"><a href="docs.html">Post-install checklist, Cursor &amp; Claude Code rules, and advanced setup →</a></p>
     </section>
 
+
     <footer>
-      <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
-      <a href="https://github.com/Cirilcetra/codegraph/blob/main/docs/clients.md">Docs</a>
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="docs.html">Docs</a>
       <a href="performance.html">Performance</a>
+      <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
       <span>MIT</span>
     </footer>
   </div>
 
   <script>
+    (function () {
+      const nav = document.querySelector(".site-nav");
+      const toggle = document.querySelector(".site-nav-toggle");
+      const menu = document.getElementById("site-nav-menu");
+      const label = toggle?.querySelector(".site-nav-toggle-label");
+      if (!nav || !toggle || !menu || !label) return;
+
+      const setOpen = (open) => {
+        nav.classList.toggle("is-open", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        label.textContent = open ? "Close" : "Menu";
+      };
+
+      toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+      menu.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => setOpen(false));
+      });
+      window.matchMedia("(min-width: 641px)").addEventListener("change", (e) => {
+        if (e.matches) setOpen(false);
+      });
+    })();
+
     document.querySelectorAll("[data-copy]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const block = btn.closest(".code-block");

@@ -36,11 +36,18 @@ export interface IndexRepoOptions {
    * Requires `router` to be supplied. Defaults to false.
    */
   enableFeatureClustering?: boolean;
+  /**
+   * When true, compare file content hashes against the stored graph and only re-parse
+   * changed/new files. Deleted files are removed from the graph. Falls back to a full
+   * index when no prior data exists.
+   */
+  incremental?: boolean | undefined;
   onProgress?: (e: ProgressEvent) => void;
 }
 
 export type ProgressEvent =
   | { type: "walk"; files: number }
+  | { type: "incremental"; changed: number; added: number; deleted: number; unchanged: number }
   | { type: "parse"; parsed: number; total: number }
   | { type: "embed"; embedded: number; total: number }
   | { type: "upsert"; nodes: number; edges: number }
@@ -57,6 +64,12 @@ export interface IndexResult {
   enriched: number;
   documents: number;
   features: number;
+  /** Number of files skipped (unchanged) during incremental indexing. */
+  skippedFiles: number;
+  /** Number of files re-parsed because content changed. */
+  changedFiles: number;
+  /** Number of files removed from the graph (deleted from disk). */
+  deletedFiles: number;
 }
 
 /**
@@ -96,6 +109,81 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     ? files.filter((rel) => extname(rel).toLowerCase() === ".md")
     : [];
 
+  // --- Incremental diff ---
+  let filesToParse = parsable;
+  let mdToParse = markdownFiles;
+  let deletedPaths: string[] = [];
+  let skippedFiles = 0;
+  let changedFiles = 0;
+  let deletedFiles = 0;
+  let isIncremental = false;
+
+  if (opts.incremental) {
+    const storedHashes = await opts.graphDb.getFileHashes(opts.repoId);
+
+    if (storedHashes.size > 0) {
+      isIncremental = true;
+      const currentPathsSet = new Set([...parsable.map((f) => f.rel), ...markdownFiles]);
+
+      // Detect deleted files
+      for (const storedPath of storedHashes.keys()) {
+        if (!currentPathsSet.has(storedPath)) {
+          deletedPaths.push(storedPath);
+        }
+      }
+      deletedFiles = deletedPaths.length;
+
+      // Partition parsable files into changed vs unchanged
+      const changedParsable: typeof parsable = [];
+      for (const entry of parsable) {
+        const abs = join(opts.repoPath, entry.rel);
+        try {
+          const source = await readFile(abs, "utf8");
+          const hash = hashFileContent(source);
+          const stored = storedHashes.get(entry.rel);
+          if (stored === hash) {
+            skippedFiles++;
+            continue;
+          }
+        } catch {
+          // Can't read file — treat as changed
+        }
+        changedParsable.push(entry);
+      }
+
+      // Partition markdown files similarly
+      const changedMd: string[] = [];
+      for (const rel of markdownFiles) {
+        const abs = join(opts.repoPath, rel);
+        try {
+          const source = await readFile(abs, "utf8");
+          const hash = hashFileContent(source);
+          const stored = storedHashes.get(rel);
+          if (stored === hash) {
+            skippedFiles++;
+            continue;
+          }
+        } catch {
+          // Can't read file — treat as changed
+        }
+        changedMd.push(rel);
+      }
+
+      changedFiles = changedParsable.length + changedMd.length;
+      filesToParse = changedParsable;
+      mdToParse = changedMd;
+
+      opts.onProgress?.({
+        type: "incremental",
+        changed: changedFiles,
+        added: changedParsable.filter((f) => !storedHashes.has(f.rel)).length,
+        deleted: deletedFiles,
+        unchanged: skippedFiles,
+      });
+    }
+    // If storedHashes is empty, fall through to full index
+  }
+
   const knownFilePaths = new Set(parsable.map((f) => f.rel));
 
   const allNodes: GraphNode[] = [];
@@ -103,7 +191,7 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
   let parsedCount = 0;
   let failed = 0;
 
-  await runWithConcurrency(parsable, parallelism, async (entry) => {
+  await runWithConcurrency(filesToParse, parallelism, async (entry) => {
     const abs = join(opts.repoPath, entry.rel);
     try {
       const source = await readFile(abs, "utf8");
@@ -117,12 +205,10 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
       allNodes.push(result.file, ...result.nodes);
       allEdges.push(...result.edges);
     } catch (_err) {
-      // Parse failures are non-fatal; we surface the count in IndexResult so
-      // CI can flag if it spikes.
       failed++;
     } finally {
       parsedCount++;
-      opts.onProgress?.({ type: "parse", parsed: parsedCount, total: parsable.length });
+      opts.onProgress?.({ type: "parse", parsed: parsedCount, total: filesToParse.length });
     }
   });
 
@@ -130,7 +216,7 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
   const allDocRefs = new Map<string, string[]>();
   const docNodes: GraphNode[] = [];
 
-  for (const rel of markdownFiles) {
+  for (const rel of mdToParse) {
     const abs = join(opts.repoPath, rel);
     try {
       const source = await readFile(abs, "utf8");
@@ -184,8 +270,21 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     return { ...base, embedding: e.embedding, embeddingNamespace: e.embeddingNamespace };
   });
 
-  // Wipe the repo's existing slice so the upcoming CREATE doesn't collide on primary keys.
-  await opts.graphDb.deleteByRepo(opts.repoId);
+  if (isIncremental) {
+    // Delete only the changed + deleted file paths, then re-insert the changed ones.
+    const pathsToDelete = [
+      ...filesToParse.map((f) => f.rel),
+      ...mdToParse,
+      ...deletedPaths,
+    ];
+    if (pathsToDelete.length > 0) {
+      await opts.graphDb.deleteByRepo(opts.repoId, pathsToDelete);
+    }
+  } else {
+    // Full index: wipe the repo's entire slice.
+    await opts.graphDb.deleteByRepo(opts.repoId);
+  }
+
   await opts.graphDb.upsertNodes(nodePayload);
   await opts.graphDb.upsertEdges(resolved as unknown as UpsertEdgeInput[]);
   opts.onProgress?.({ type: "upsert", nodes: allNodes.length, edges: resolved.length });
@@ -206,7 +305,6 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     try {
       const clusterResult = await buildFeatureClusters({
         repoId: opts.repoId,
-        // Wrap GraphDb so feature-clusterer gets a plain T[] instead of QueryResult<T>
         graph: {
           query: async (cypher: string, params?: Record<string, unknown>) => {
             const r = await opts.graphDb.query(cypher, params ?? {});
@@ -243,6 +341,9 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     enriched: enrichResult.enriched,
     documents: docNodes.length,
     features: featureCount,
+    skippedFiles,
+    changedFiles,
+    deletedFiles,
   };
 }
 

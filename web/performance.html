@@ -24,7 +24,10 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    html {
+      scroll-behavior: smooth;
+      overflow-x: clip;
+    }
 
     body {
       font-family: ui-sans-serif, system-ui, -apple-system, "Inter", sans-serif;
@@ -34,6 +37,7 @@
       font-size: 15px;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
+      overflow-wrap: break-word;
     }
 
     .wrap {
@@ -41,6 +45,59 @@
       margin: 0 auto;
       padding: 4rem 1.5rem 5rem;
     }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 1rem;
+      margin-bottom: 2.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .site-nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      align-items: center;
+    }
+
+    .site-nav a {
+      color: var(--link);
+      text-decoration: none;
+      border-bottom: 1px solid var(--border);
+      transition: border-color 120ms ease, color 120ms ease;
+    }
+
+    .site-nav a:hover {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .site-nav a[aria-current="page"] {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .site-nav-toggle {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0.4rem 0.7rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .site-nav-toggle:hover { border-color: var(--border-hi); }
 
     header { margin-bottom: 3rem; }
 
@@ -497,33 +554,99 @@
       align-items: center;
     }
 
-    footer a, .hint a {
+    footer a, .hint a, .page-label a {
       color: var(--link);
       text-decoration: none;
       border-bottom: 1px solid var(--border);
       transition: border-color 120ms ease, color 120ms ease;
     }
 
-    footer a:hover, .hint a:hover {
+    footer a:hover, .hint a:hover, .page-label a:hover {
       color: var(--text);
       border-color: var(--border-hi);
     }
 
-    @media (max-width: 520px) {
-      .wrap { padding: 2.5rem 1.25rem 3.5rem; }
+    footer a[aria-current="page"] {
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+
+    .footer-note {
+      margin-left: auto;
+      font-size: 0.75rem;
+    }
+
+    @media (max-width: 640px) {
+      .wrap { padding: 2.75rem 1.15rem 3.75rem; }
+      body { font-size: 14px; }
+      header { margin-bottom: 2.25rem; }
+      .site-nav {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0;
+        margin-bottom: 2rem;
+      }
+
+      .site-nav-toggle { display: inline-flex; }
+
+      .site-nav-links {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.65rem;
+        padding-top: 0.85rem;
+      }
+
+      .site-nav.is-open .site-nav-links { display: flex; }
+      .page-title { font-size: 1.3rem; }
+      .page-sub { max-width: none; }
       .stats-row { grid-template-columns: 1fr 1fr; }
+      .stat-value { font-size: 1.4rem; }
       .two-col { grid-template-columns: 1fr; }
-      .bar-row { grid-template-columns: 7rem 1fr 3.2rem; gap: 0.5rem; }
+      .bar-row { grid-template-columns: 8rem 1fr 3.5rem; gap: 0.5rem; }
       .bar-label { font-size: 0.72rem; }
-      .bar-label small { font-size: 0.6rem; }
-      .page-title { font-size: 1.25rem; }
+      .bar-label small { font-size: 0.62rem; }
+      .result-table td.path { max-width: 12rem; }
+      .footer-note { margin-left: 0; width: 100%; }
+      footer { gap: 0.85rem 1.1rem; }
+    }
+
+    @media (max-width: 400px) {
+      .wrap { padding: 2.25rem 1rem 3.25rem; }
+      .page-title { font-size: 1.2rem; }
+      .stats-row { grid-template-columns: 1fr; }
+      .bar-row {
+        grid-template-columns: 1fr;
+        gap: 0.35rem;
+        padding: 0.65rem 0;
+      }
+      .bar-count {
+        text-align: left;
+        font-size: 0.75rem;
+      }
+      .result-table { font-size: 0.75rem; }
+      .result-table td.path { max-width: 9rem; }
+      .result-table .score-bar-wrap { min-width: 0; }
+      .result-table td:first-child { white-space: normal; }
     }
   </style>
 </head>
 <body>
   <div class="wrap">
+    <nav class="site-nav" aria-label="Site">
+      <button type="button" class="site-nav-toggle" aria-expanded="false" aria-controls="site-nav-menu">
+        <span class="site-nav-toggle-label">Menu</span>
+      </button>
+      <div class="site-nav-links" id="site-nav-menu">
+        <a href="index.html">Home</a>
+        <a href="docs.html">Docs</a>
+        <a href="performance.html" aria-current="page">Performance</a>
+        <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
+      </div>
+    </nav>
+
     <header>
-      <p class="page-label"><a href="index.html" style="color:var(--muted);text-decoration:none;border-bottom:1px solid var(--border)">codegraph</a> / performance</p>
       <h1 class="page-title">Cost &amp; Token Analysis</h1>
       <p class="page-sub">Real benchmark: five developer questions about the <a href="https://github.com/Cirilcetra/antilist" style="color:var(--link);text-decoration:none;border-bottom:1px solid var(--border)">antilist</a> repo (Convex + React, 66 files, ~50 k tokens of source), run twice — with raw file context and with Codegraph MCP tools. Measured on <code>gpt-4o-mini</code> and local <code>llama3.1:8b</code>.</p>
     </header>
@@ -928,11 +1051,36 @@
 
     <footer>
       <a href="index.html">Home</a>
+      <a href="docs.html">Docs</a>
+      <a href="performance.html" aria-current="page">Performance</a>
       <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
-      <a href="https://github.com/Cirilcetra/codegraph/blob/main/docs/clients.md">Docs</a>
       <span>MIT</span>
-      <span style="margin-left:auto">Benchmarked on <code>gpt-4o-mini</code> · scales with any frontier model</span>
+      <span class="footer-note">Benchmarked on <code>gpt-4o-mini</code> · scales with any frontier model</span>
     </footer>
   </div>
+
+  <script>
+    (function () {
+      const nav = document.querySelector(".site-nav");
+      const toggle = document.querySelector(".site-nav-toggle");
+      const menu = document.getElementById("site-nav-menu");
+      const label = toggle?.querySelector(".site-nav-toggle-label");
+      if (!nav || !toggle || !menu || !label) return;
+
+      const setOpen = (open) => {
+        nav.classList.toggle("is-open", open);
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+        label.textContent = open ? "Close" : "Menu";
+      };
+
+      toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+      menu.querySelectorAll("a").forEach((link) => {
+        link.addEventListener("click", () => setOpen(false));
+      });
+      window.matchMedia("(min-width: 641px)").addEventListener("change", (e) => {
+        if (e.matches) setOpen(false);
+      });
+    })();
+  </script>
 </body>
 </html>
