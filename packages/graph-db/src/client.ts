@@ -5,6 +5,7 @@ import { EDGE_KINDS, NODE_KINDS, type EdgeKind } from "@codegraph/shared";
 import * as kuzu from "kuzu";
 import {
   DEFAULT_EMBEDDING_DIMENSION,
+  EXTRA_EDGE_COLUMNS,
   SYMBOL_COLUMNS,
   buildSchemaStatements,
   defaultFor,
@@ -211,16 +212,25 @@ export class GraphDb {
     }
     const BATCH = 500;
     for (const [kind, batch] of byKind) {
-      const cypher = `UNWIND $batch AS r MATCH (a:Symbol {id: r.fromId}) MATCH (b:Symbol {id: r.toId}) CREATE (a)-[e:${kind} {line: r.line}]->(b)`;
+      const extraCols = EXTRA_EDGE_COLUMNS[kind] ?? [];
+      const extraPropDefs =
+        extraCols.length > 0 ? `, ${extraCols.map((c) => `${c}: r.${c}`).join(", ")}` : "";
+      const cypher = `UNWIND $batch AS r MATCH (a:Symbol {id: r.fromId}) MATCH (b:Symbol {id: r.toId}) CREATE (a)-[e:${kind} {line: r.line${extraPropDefs}}]->(b)`;
       for (let i = 0; i < batch.length; i += BATCH) {
         const slice = batch.slice(i, i + BATCH);
-        // Use 0 (not null) for missing line numbers so Kuzu can infer the struct field
-        // as INT64 even when an entire batch happens to have no `line` set.
-        const payload = slice.map((e) => ({
-          fromId: e.fromId,
-          toId: e.toId,
-          line: typeof e.line === "number" ? e.line : 0,
-        }));
+        // Use 0 (not null) for missing line/int numbers so Kuzu can infer the struct
+        // field as INT64 even when an entire batch has no value set.
+        const payload = slice.map((e) => {
+          const row: Record<string, unknown> = {
+            fromId: e.fromId,
+            toId: e.toId,
+            line: typeof e.line === "number" ? e.line : 0,
+          };
+          for (const col of extraCols) {
+            row[col] = typeof e[col] === "number" ? e[col] : 0;
+          }
+          return row;
+        });
         await this.exec(cypher, { batch: payload });
       }
     }

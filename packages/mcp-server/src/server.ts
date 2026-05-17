@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import express, { type Request, type Response, type NextFunction, Router } from "express";
-import { ALL_TOOLS, registerAllTools } from "./tools/index.js";
+import { ALL_TOOLS } from "./tools/index.js";
+import { registerToolsWithQueryLog } from "./middleware/query-log.js";
 import { registerViewerApiRoutes } from "./viewer-routes.js";
 import type { Logger, ServerConfig, ToolDeps } from "./types.js";
 
@@ -14,13 +15,13 @@ export interface CreateMcpServerOptions {
   serverInfo?: { name: string; version: string } | undefined;
 }
 
-/** Build an MCP server, register every Phase-2 tool, and return it (unconnected). */
+/** Build an MCP server, register every tool (with optional query-log middleware), and return it (unconnected). */
 export function createMcpServer(opts: CreateMcpServerOptions): McpServer {
   const info = opts.serverInfo ?? { name: "codegraph", version: "0.0.0" };
   const server = new McpServer(info, {
     capabilities: { tools: {}, logging: {} },
   });
-  registerAllTools(server, opts.deps);
+  registerToolsWithQueryLog(server, ALL_TOOLS, opts.deps);
   return server;
 }
 

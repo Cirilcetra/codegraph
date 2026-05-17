@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { extname } from "node:path";
 import { createHash } from "node:crypto";
 import ignore from "ignore";
 import type { GraphDb, UpsertEdgeInput, UpsertNodeInput } from "@codegraph/graph-db";
@@ -9,6 +10,9 @@ import type { GraphEdge, GraphNode } from "@codegraph/shared";
 import { embedNodes, type EmbeddedNode } from "./embedder.js";
 import { enrichNodes } from "./enricher.js";
 import { extractFile, resolveEdges } from "./extractors/index.js";
+import { extractMarkdownFile } from "./extractors/extract-markdown.js";
+import { linkDocuments } from "./doc-linker.js";
+import { buildFeatureClusters } from "./feature-clusterer.js";
 import { loadTsconfigPaths } from "./tsconfig.js";
 import { detectLanguage } from "./parser.js";
 import { walkRepo } from "./repo-walker.js";
@@ -22,6 +26,16 @@ export interface IndexRepoOptions {
   parallelism?: number;
   /** Set to false in tests to skip the (slow) embedding network call. */
   skipEmbeddings?: boolean;
+  /**
+   * Parse `.md` files and create Document nodes + DOCUMENTS edges.
+   * Defaults to true when `.md` files are present in the repo.
+   */
+  enableMarkdownDocs?: boolean;
+  /**
+   * Run Louvain feature clustering after indexing and name each cluster with the LLM.
+   * Requires `router` to be supplied. Defaults to false.
+   */
+  enableFeatureClustering?: boolean;
   onProgress?: (e: ProgressEvent) => void;
 }
 
@@ -41,6 +55,8 @@ export interface IndexResult {
   embeddings: number;
   droppedEdges: number;
   enriched: number;
+  documents: number;
+  features: number;
 }
 
 /**
@@ -74,6 +90,12 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
       f.language !== null,
     );
 
+  // Markdown files are collected separately — they don't go through tree-sitter.
+  const enableMarkdown = opts.enableMarkdownDocs !== false;
+  const markdownFiles = enableMarkdown
+    ? files.filter((rel) => extname(rel).toLowerCase() === ".md")
+    : [];
+
   const knownFilePaths = new Set(parsable.map((f) => f.rel));
 
   const allNodes: GraphNode[] = [];
@@ -103,6 +125,38 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
       opts.onProgress?.({ type: "parse", parsed: parsedCount, total: parsable.length });
     }
   });
+
+  // --- Markdown extraction ---
+  const allDocRefs = new Map<string, string[]>();
+  const docNodes: GraphNode[] = [];
+
+  for (const rel of markdownFiles) {
+    const abs = join(opts.repoPath, rel);
+    try {
+      const source = await readFile(abs, "utf8");
+      const result = extractMarkdownFile({
+        repoId: opts.repoId,
+        relativePath: rel,
+        source,
+      });
+      docNodes.push(...result.nodes);
+      for (const [docId, refs] of result.codeRefs.entries()) {
+        allDocRefs.set(docId, refs);
+      }
+    } catch {
+      // Non-fatal — markdown parse errors don't block code indexing
+    }
+  }
+
+  // Link docs to code symbols now that we have both sets of nodes
+  const docEdges = linkDocuments({
+    documentNodes: docNodes,
+    codeRefs: allDocRefs,
+    codeNodes: allNodes,
+  });
+
+  allNodes.push(...docNodes);
+  allEdges.push(...docEdges);
 
   const tsconfigPaths = await loadTsconfigPaths(opts.repoPath);
   const { resolved, dropped } = resolveEdges({
@@ -146,6 +200,36 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
       opts.onProgress?.({ type: "enrich", enriched, total }),
   });
 
+  // --- Feature clustering (optional, requires router) ---
+  let featureCount = 0;
+  if (opts.enableFeatureClustering && opts.router) {
+    try {
+      const clusterResult = await buildFeatureClusters({
+        repoId: opts.repoId,
+        // Wrap GraphDb so feature-clusterer gets a plain T[] instead of QueryResult<T>
+        graph: {
+          query: async (cypher: string, params?: Record<string, unknown>) => {
+            const r = await opts.graphDb.query(cypher, params ?? {});
+            return r.data;
+          },
+        },
+        llm: opts.router,
+        onProgress: (msg) => void msg,
+      });
+      if (clusterResult.featureNodes.length > 0) {
+        await opts.graphDb.upsertNodes(
+          clusterResult.featureNodes as unknown as UpsertNodeInput[],
+        );
+        await opts.graphDb.upsertEdges(
+          clusterResult.edges as unknown as UpsertEdgeInput[],
+        );
+        featureCount = clusterResult.featureNodes.length;
+      }
+    } catch {
+      // Feature clustering is best-effort — don't fail the whole index
+    }
+  }
+
   const embeddingCount = embeddedById.size;
 
   return {
@@ -157,6 +241,8 @@ export async function indexRepo(opts: IndexRepoOptions): Promise<IndexResult> {
     embeddings: embeddingCount,
     droppedEdges: dropped,
     enriched: enrichResult.enriched,
+    documents: docNodes.length,
+    features: featureCount,
   };
 }
 

@@ -89,6 +89,12 @@ export interface ToolDeps {
   /** Snapshot of graph stats for content-hash cache invalidation. Fetched lazily. */
   graphStats?: () => Promise<GraphStats>;
   logger?: Logger;
+  /**
+   * Absolute path to a JSONL file where tool calls are appended for later
+   * memory distillation. When omitted the query-log middleware is disabled.
+   * Typically `~/.codegraph/memory/<repoId>/mcp-queries.jsonl`.
+   */
+  queryLogPath?: string;
 }
 
 export interface Logger {

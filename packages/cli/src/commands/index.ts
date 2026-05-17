@@ -202,7 +202,16 @@ export async function runWipeCommand(opts: WipeCommandOptions): Promise<void> {
   }
   const spinner = makeSpinner(`Removing ${dbPath}`).start();
   try {
-    await rm(dbPath, { recursive: true, force: true });
+    // Kuzu 0.11.x stores the database as a single file at `dbPath` plus sibling
+    // companion files (`.wal`, `.shadow`, `.tmp`). Removing only `dbPath` leaves the WAL
+    // behind, and the next open replays its pending writes against an empty catalog
+    // and crashes with `unordered_map::at: key not found`. Sweep the siblings too.
+    await Promise.all([
+      rm(dbPath, { recursive: true, force: true }),
+      rm(`${dbPath}.wal`, { force: true }),
+      rm(`${dbPath}.shadow`, { force: true }),
+      rm(`${dbPath}.tmp`, { force: true }),
+    ]);
     spinner.succeed(`Graph directory removed. Re-run \`codegraph index <repo>\` to rebuild.`);
   } catch (err) {
     spinner.fail("Wipe failed");

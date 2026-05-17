@@ -31,6 +31,7 @@
     "@codegraph/graph-db": "workspace:*",
     "@codegraph/llm-router": "workspace:*",
     "@codegraph/shared": "workspace:*",
+    "@codegraph/slm-orchestrator": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "commander": "^13.1.0",
     "express": "^5.0.1",

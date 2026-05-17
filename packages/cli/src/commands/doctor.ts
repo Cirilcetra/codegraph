@@ -1,7 +1,10 @@
-import { access, constants, mkdir } from "node:fs/promises";
+import { access, constants, mkdir, stat } from "node:fs/promises";
 import { dirname } from "node:path";
+import os from "node:os";
+import path from "node:path";
 import { defaultDbPath, GraphDb } from "@codegraph/graph-db";
 import { createLlmRouter } from "@codegraph/llm-router";
+import { detectSystemRamGb, recommendModel } from "@codegraph/slm-orchestrator";
 import kleur from "kleur";
 import { configPath, loadConfig } from "../config-store.js";
 import { detectOllama, LOCAL_MODELS } from "../ollama.js";
@@ -53,6 +56,8 @@ export async function runDoctorCommand(): Promise<void> {
   if (config) {
     checks.push(await selfTestLlm(config));
     checks.push(await selfTestKuzu(dbPath, config.llm.embeddings.dimension));
+    checks.push(await checkSlmStatus(config));
+    checks.push(await checkMemoryPaths());
   }
 
   let failed = 0;
@@ -175,6 +180,73 @@ async function selfTestLlm(
       name: "llm round-trip",
       status: "fail",
       detail: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function checkSlmStatus(
+  config: Awaited<ReturnType<typeof loadConfig>>,
+): Promise<Check> {
+  const hasLocalTier = config.llm.localReasoning !== undefined;
+  const model = config.llm.localReasoning?.model ?? null;
+
+  const ramGb = await detectSystemRamGb();
+  const recommended = recommendModel(ramGb);
+
+  if (!hasLocalTier) {
+    return {
+      name: "slm tier",
+      status: "warn",
+      detail: `not configured — run: codegraph brain models --install && codegraph config llm set local-ollama (recommended: ${recommended.ollamaTag})`,
+    };
+  }
+
+  const ollamaStatus = await detectOllama();
+  if (config.llm.localReasoning?.provider === "ollama") {
+    if (ollamaStatus.status === "not-installed") {
+      return {
+        name: "slm tier",
+        status: "warn",
+        detail: `ollama not installed — local tier '${model}' won't work; install from https://ollama.com`,
+      };
+    }
+    if (ollamaStatus.status === "installed-not-running") {
+      return {
+        name: "slm tier",
+        status: "warn",
+        detail: `ollama not running — start with: ollama serve`,
+      };
+    }
+  }
+
+  return {
+    name: "slm tier",
+    status: "ok",
+    detail: `${model} (${config.llm.localReasoning?.provider ?? "?"}) — ${recommended.ollamaTag} recommended for ${ramGb} GB RAM`,
+  };
+}
+
+async function checkMemoryPaths(): Promise<Check> {
+  const memoryDir = path.join(os.homedir(), ".codegraph", "memory");
+  try {
+    await stat(memoryDir);
+    return {
+      name: "memory storage",
+      status: "ok",
+      detail: memoryDir,
+    };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        name: "memory storage",
+        status: "ok",
+        detail: `${memoryDir} (not yet created — will be initialised on first use)`,
+      };
+    }
+    return {
+      name: "memory storage",
+      status: "warn",
+      detail: `${memoryDir} — ${err instanceof Error ? err.message : String(err)}`,
     };
   }
 }

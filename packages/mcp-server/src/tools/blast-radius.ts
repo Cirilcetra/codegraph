@@ -45,6 +45,7 @@ export const blastRadiusTool: ToolDefinition<typeof inputSchema> = {
     const sample = await deps.graph.query<{
       id: string; name: string; kind: string; path: string;
       distance: number; fanIn: number; layer: string; isTest: boolean;
+      coveragePct: number; errorCount7d: number; churn90d: number;
     }>(
       `MATCH (target:Symbol) ${where}
          WITH target
@@ -52,7 +53,10 @@ export const blastRadiusTool: ToolDefinition<typeof inputSchema> = {
          WITH DISTINCT dependent, min(length(p)) AS distance
          RETURN dependent.id AS id, dependent.name AS name, dependent.kind AS kind,
                 dependent.path AS path, distance, dependent.fanIn AS fanIn,
-                dependent.layer AS layer, dependent.isTest AS isTest
+                dependent.layer AS layer, dependent.isTest AS isTest,
+                dependent.coveragePct AS coveragePct,
+                dependent.errorCount7d AS errorCount7d,
+                dependent.churn90d AS churn90d
          ORDER BY distance ASC, dependent.fanIn DESC
          LIMIT 200`,
       { symbol, path: path ?? null },
@@ -62,7 +66,16 @@ export const blastRadiusTool: ToolDefinition<typeof inputSchema> = {
       return jsonResult({ symbol, path: path ?? null, depth, totalDependents: total, topResults: [], truncated: null });
     }
 
-    const items = includeIds ? sample : sample.map(({ id: _id, ...rest }) => rest);
+    // Add a health-weighted risk score to each dependent so unhealthy
+    // nodes (low coverage + recent errors + high churn) rank higher.
+    const withRisk = sample.map((row) => ({
+      ...row,
+      riskScore: computeHealthRisk(row),
+    }));
+
+    const items = includeIds
+      ? withRisk
+      : withRisk.map(({ id: _id, ...rest }) => rest);
 
     const budgeted = await budgetedJsonResult(
       "blast_radius",
@@ -87,3 +100,27 @@ export const blastRadiusTool: ToolDefinition<typeof inputSchema> = {
     };
   },
 };
+
+/**
+ * Composite health risk score for a symbol node.
+ * Combines coverage, recent errors, and churn into a 0–100 value.
+ * Higher = riskier (prioritise in blast-radius ranking).
+ */
+function computeHealthRisk(row: {
+  coveragePct?: number;
+  errorCount7d?: number;
+  churn90d?: number;
+}): number {
+  const coverage = Number(row.coveragePct ?? 100);
+  const errors = Number(row.errorCount7d ?? 0);
+  const churn = Number(row.churn90d ?? 0);
+
+  // Low coverage contributes up to 40 points; scale 100% coverage = 0 points.
+  const coverageRisk = Math.max(0, (100 - coverage) / 100) * 40;
+  // Each error in the last 7 days adds up to 40 points (capped).
+  const errorRisk = Math.min(errors * 8, 40);
+  // High churn (>10 commits in 90 days) adds up to 20 points (capped).
+  const churnRisk = Math.min((churn / 10) * 20, 20);
+
+  return Math.round(coverageRisk + errorRisk + churnRisk);
+}

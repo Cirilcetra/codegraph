@@ -45,6 +45,15 @@ export const SYMBOL_COLUMN_SPEC = {
   framework: "STRING",
   // Embedding namespace tag
   embeddingNamespace: "STRING",
+  // Phase 1 — Document nodes
+  docType: "STRING",
+  headingPath: "STRING",
+  section: "STRING",
+  // Phase 1 — Feature nodes + per-symbol enrichment
+  featureId: "STRING",
+  featurePurpose: "STRING",
+  centroidNodeId: "STRING",
+  purpose: "STRING",
   // Enrichment columns (populated by enricher.ts after edge upsert)
   fanIn: "INT64",
   fanOut: "INT64",
@@ -52,6 +61,23 @@ export const SYMBOL_COLUMN_SPEC = {
   isGenerated: "BOOLEAN",
   layer: "STRING",
   summary: "STRING",
+  // Phase 2 Week 3 — git history (Commit/Author/Symbol)
+  sha: "STRING",
+  authorEmail: "STRING",
+  committedAt: "INT64",
+  churn90d: "INT64",
+  lastModifiedSha: "STRING",
+  // Phase 2 Week 4 — coverage + errors
+  coveragePct: "INT64",
+  errorCount7d: "INT64",
+  isHotPath: "BOOLEAN",
+  // Phase 2 Week 5 — memory
+  memoryKind: "STRING",
+  source: "STRING",
+  content: "STRING",
+  chatId: "STRING",
+  createdAt: "STRING",
+  supersededBy: "STRING",
 } as const;
 
 export type SymbolColumn = keyof typeof SYMBOL_COLUMN_SPEC;
@@ -70,6 +96,14 @@ export function defaultFor(column: SymbolColumn): unknown {
 export const EDGE_COLUMNS = ["line"] as const;
 
 export type EdgeColumn = (typeof EDGE_COLUMNS)[number];
+
+/**
+ * Extra INT64 columns beyond `line` for specific edge kinds.
+ * The CO_CHANGED_WITH edge carries a `strength` count of shared commits.
+ */
+export const EXTRA_EDGE_COLUMNS: Partial<Record<string, readonly string[]>> = {
+  CO_CHANGED_WITH: ["strength"],
+} as const;
 
 /**
  * DDL statements that bring an empty Kuzu database to the codegraph schema.
@@ -101,6 +135,15 @@ export function buildSchemaStatements(opts: { embeddingDimension: number }): str
     "routePath STRING",
     "framework STRING",
     "embeddingNamespace STRING",
+    // Phase 1 — Document nodes
+    "docType STRING",
+    "headingPath STRING",
+    "section STRING",
+    // Phase 1 — Feature nodes + per-symbol enrichment
+    "featureId STRING",
+    "featurePurpose STRING",
+    "centroidNodeId STRING",
+    "purpose STRING",
     // Enrichment columns
     "fanIn INT64",
     "fanOut INT64",
@@ -108,6 +151,23 @@ export function buildSchemaStatements(opts: { embeddingDimension: number }): str
     "isGenerated BOOLEAN",
     "layer STRING",
     "summary STRING",
+    // Phase 2 Week 3 — git history
+    "sha STRING",
+    "authorEmail STRING",
+    "committedAt INT64",
+    "churn90d INT64",
+    "lastModifiedSha STRING",
+    // Phase 2 Week 4 — coverage + errors
+    "coveragePct INT64",
+    "errorCount7d INT64",
+    "isHotPath BOOLEAN",
+    // Phase 2 Week 5 — memory
+    "memoryKind STRING",
+    "source STRING",
+    "content STRING",
+    "chatId STRING",
+    "createdAt STRING",
+    "supersededBy STRING",
     `embedding FLOAT[${opts.embeddingDimension}]`,
     "PRIMARY KEY (id)",
   ];
@@ -115,8 +175,10 @@ export function buildSchemaStatements(opts: { embeddingDimension: number }): str
     `CREATE NODE TABLE IF NOT EXISTS Symbol(${columnDefs.join(", ")})`,
   ];
   for (const kind of EDGE_KINDS) {
+    const extra = EXTRA_EDGE_COLUMNS[kind] ?? [];
+    const extraDefs = extra.length > 0 ? `, ${extra.map((c) => `${c} INT64`).join(", ")}` : "";
     statements.push(
-      `CREATE REL TABLE IF NOT EXISTS ${kind}(FROM Symbol TO Symbol, line INT64)`,
+      `CREATE REL TABLE IF NOT EXISTS ${kind}(FROM Symbol TO Symbol, line INT64${extraDefs})`,
     );
   }
   return statements;

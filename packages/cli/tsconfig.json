@@ -7,7 +7,8 @@
       "@codegraph/shared": ["../shared/src/index.ts"],
       "@codegraph/graph-db": ["../graph-db/src/index.ts"],
       "@codegraph/llm-router": ["../llm-router/src/index.ts"],
-      "@codegraph/ingestion": ["../ingestion/src/index.ts"]
+      "@codegraph/ingestion": ["../ingestion/src/index.ts"],
+      "@codegraph/slm-orchestrator": ["../slm-orchestrator/src/index.ts"]
     }
   },
   "include": ["src"]

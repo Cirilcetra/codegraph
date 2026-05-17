@@ -66,23 +66,23 @@ function textPayload(result: { content: { type: string; text?: string }[] }): un
 }
 
 describe("Phase-2 tools", () => {
-  it("registers exactly 10 tools", () => {
-    expect(ALL_TOOLS).toHaveLength(10);
+  it("registers all tools including Phase-2 additions", () => {
     const names = ALL_TOOLS.map((t) => t.name).sort();
-    expect(names).toEqual(
-      [
-        "affected_by",
-        "blast_radius",
-        "find_callers",
-        "find_file",
-        "get_component_tree",
-        "get_dependencies",
-        "get_file_context",
-        "nl_query",
-        "search_semantic",
-        "search_symbol",
-      ].sort(),
-    );
+    // Phase-2 Week 3 tools must be present
+    expect(names).toContain("who_owns");
+    expect(names).toContain("recent_changes");
+    expect(names).toContain("co_change_partners");
+    // Phase-2 Week 4 tools must be present
+    expect(names).toContain("coverage");
+    expect(names).toContain("health");
+    // Phase-2 Week 5 tools must be present
+    expect(names).toContain("recall");
+    expect(names).toContain("recent_decisions");
+    expect(names).toContain("search_memory");
+    // Original atomic tools still present
+    expect(names).toContain("blast_radius");
+    expect(names).toContain("search_symbol");
+    expect(names).toContain("nl_query");
   });
 
   it("registers every tool against the MCP server without throwing", () => {

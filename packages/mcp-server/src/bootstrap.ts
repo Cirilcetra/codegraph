@@ -80,6 +80,12 @@ export async function startMcpServer(
     return value;
   }
 
+  // Set up MCP query log path at ~/.codegraph/memory/mcp-queries.jsonl so every
+  // tool call is logged for later memory distillation (codegraph memory ingest).
+  const { homedir } = await import("node:os");
+  const { join } = await import("node:path");
+  const queryLogPath = join(homedir(), ".codegraph", "memory", "mcp-queries.jsonl");
+
   const deps: ToolDeps = {
     graph,
     llm,
@@ -88,6 +94,7 @@ export async function startMcpServer(
     semanticCache,
     graphStats,
     logger,
+    queryLogPath,
   };
   return startSseServer({ deps, config, viewerDir: options.viewerDir });
 }

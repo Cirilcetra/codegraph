@@ -13,6 +13,9 @@ export default defineConfig({
     pool: "forks",
     testTimeout: 30_000,
   },
+  benchmark: {
+    include: ["packages/**/bench/**/*.bench.ts"],
+  },
   resolve: {
     // Vitest doesn't run `tsup build` between edits; alias workspace packages
     // straight to their source entry points so the tests reflect what you

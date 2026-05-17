@@ -24,6 +24,8 @@
     "@codegraph/graph-db": "workspace:*",
     "@codegraph/llm-router": "workspace:*",
     "@codegraph/shared": "workspace:*",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
     "ignore": "^7.0.5",
     "tree-sitter-wasms": "^0.1.12",
     "web-tree-sitter": "^0.22.6",

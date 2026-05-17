@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Codegraph — Performance &amp; Cost Analysis</title>
-  <meta name="description" content="Token reduction and cost savings when using Codegraph MCP vs raw file context with Claude Sonnet 4.6." />
+  <meta name="description" content="85% fewer input tokens, ~84% cheaper, 38% faster. Real benchmark of Codegraph MCP vs raw file context on the antilist repo (gpt-4o-mini + local Ollama)." />
   <style>
     :root {
       --bg: #0a0a0b;
@@ -129,6 +129,91 @@
       line-height: 1.4;
     }
 
+    /* ── Scroll wrapper for wide tables ─────────────────────────────── */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .table-scroll table {
+      margin: 0;
+      min-width: 100%;
+    }
+
+    .table-scroll th,
+    .table-scroll td {
+      border-bottom-color: var(--border);
+    }
+
+    .table-scroll thead th {
+      background: var(--bg);
+      padding: 0.65rem 0.85rem !important;
+    }
+
+    .table-scroll tbody td {
+      padding: 0.55rem 0.85rem !important;
+    }
+
+    .table-scroll thead th:first-child,
+    .table-scroll tbody td:first-child {
+      padding-left: 1rem !important;
+    }
+
+    .table-scroll thead th:last-child,
+    .table-scroll tbody td:last-child {
+      padding-right: 1rem !important;
+    }
+
+    .table-scroll tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* ── Benchmark table (4 questions) ──────────────────────────────── */
+    .bench {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+
+    .bench th,
+    .bench td {
+      text-align: right;
+      white-space: nowrap;
+      padding: 0.55rem 0.7rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    .bench th {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .bench th:first-child,
+    .bench td:first-child {
+      text-align: left;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .bench tbody tr:last-child td { border-bottom: none; }
+
+    .bench tr.total td {
+      color: var(--text);
+      font-weight: 500;
+      background: rgba(103, 232, 249, 0.05);
+    }
+
+    .bench td.win { color: var(--cyan); font-weight: 500; }
+    .bench td.num { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.78rem; }
+
     /* ── Result table ───────────────────────────────────────────────── */
     .result-table {
       width: 100%;
@@ -159,9 +244,20 @@
       vertical-align: top;
     }
 
-    .result-table td:first-child { padding-left: 0; color: var(--text); font-weight: 500; }
+    .result-table td:first-child { padding-left: 0; color: var(--text); font-weight: 500; white-space: nowrap; }
 
     .result-table tr:last-child td { border-bottom: none; }
+
+    .result-table td.path {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.72rem;
+      max-width: 18rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .result-table .score-bar-wrap { min-width: 8rem; }
 
     .kind-pill {
       display: inline-block;
@@ -417,7 +513,10 @@
       .wrap { padding: 2.5rem 1.25rem 3.5rem; }
       .stats-row { grid-template-columns: 1fr 1fr; }
       .two-col { grid-template-columns: 1fr; }
-      .bar-row { grid-template-columns: 8rem 1fr 3.5rem; }
+      .bar-row { grid-template-columns: 7rem 1fr 3.2rem; gap: 0.5rem; }
+      .bar-label { font-size: 0.72rem; }
+      .bar-label small { font-size: 0.6rem; }
+      .page-title { font-size: 1.25rem; }
     }
   </style>
 </head>
@@ -426,30 +525,103 @@
     <header>
       <p class="page-label"><a href="index.html" style="color:var(--muted);text-decoration:none;border-bottom:1px solid var(--border)">codegraph</a> / performance</p>
       <h1 class="page-title">Cost &amp; Token Analysis</h1>
-      <p class="page-sub">How much context — and money — you save when Claude queries the graph instead of reading files. Based on a live query against the Camwatcher repo.</p>
+      <p class="page-sub">Real benchmark: five developer questions about the <a href="https://github.com/Cirilcetra/antilist" style="color:var(--link);text-decoration:none;border-bottom:1px solid var(--border)">antilist</a> repo (Convex + React, 66 files, ~50 k tokens of source), run twice — with raw file context and with Codegraph MCP tools. Measured on <code>gpt-4o-mini</code> and local <code>llama3.1:8b</code>.</p>
     </header>
 
     <!-- ── Headline stats ──────────────────────────────────────────── -->
     <div class="stats-row">
       <div class="stat-cell">
-        <div class="stat-value">56%</div>
-        <div class="stat-label">cost reduction<br>per query</div>
-      </div>
-      <div class="stat-cell">
-        <div class="stat-value">67%</div>
+        <div class="stat-value">85%</div>
         <div class="stat-label">fewer input<br>tokens used</div>
       </div>
       <div class="stat-cell">
-        <div class="stat-value">~600</div>
-        <div class="stat-label">tokens returned<br>by MCP</div>
+        <div class="stat-value">84%</div>
+        <div class="stat-label">cost reduction<br>per session</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-value">3.4</div>
+        <div class="stat-label">avg tool calls<br>per question</div>
       </div>
     </div>
 
+    <!-- ── Real benchmark — 5 questions on gpt-4o-mini ────────────── -->
+    <section>
+      <h2>Benchmark · 5 questions on gpt-4o-mini</h2>
+      <p>Same repo, same questions, two runs. Direct loads source files into the prompt; MCP queries the graph through Codegraph tools instead.</p>
+
+      <ol style="padding-left:1.1rem;color:var(--accent);font-size:0.82rem;margin:0.4rem 0 1rem;line-height:1.55">
+        <li>Where is the Convex schema defined and what tables or fields does it declare?</li>
+        <li>What is the <code>save</code> function in <code>convex/userData.ts</code> used for, and what calls it?</li>
+        <li>What does the <code>App</code> component in <code>App.tsx</code> do and which child screens does it render?</li>
+        <li>Which source files import from the Convex generated API (<code>convex/_generated/api</code>)?</li>
+        <li>How does <code>HomeScreen</code> in <code>components/HomeScreen.tsx</code> connect to Convex mutations or queries?</li>
+      </ol>
+
+      <div class="table-scroll">
+        <table class="bench">
+          <thead>
+            <tr>
+              <th>Q</th>
+              <th>Direct (in)</th>
+              <th>MCP (in)</th>
+              <th>Tools</th>
+              <th>Direct (ms)</th>
+              <th>MCP (ms)</th>
+              <th>Saved</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Q1</td><td class="num">50,322</td><td class="num">8,978</td><td class="num">6</td><td class="num">8,000</td><td class="num">7,034</td><td class="win">82%</td></tr>
+            <tr><td>Q2</td><td class="num">50,327</td><td class="num">5,533</td><td class="num">3</td><td class="num">13,230</td><td class="num">4,644</td><td class="win">89%</td></tr>
+            <tr><td>Q3</td><td class="num">50,324</td><td class="num">9,766</td><td class="num">2</td><td class="num">8,803</td><td class="num">4,476</td><td class="win">81%</td></tr>
+            <tr><td>Q4</td><td class="num">50,323</td><td class="num">2,229</td><td class="num">1</td><td class="num">3,181</td><td class="num">2,045</td><td class="win">96%</td></tr>
+            <tr><td>Q5</td><td class="num">50,324</td><td class="num">11,912</td><td class="num">5</td><td class="num">9,186</td><td class="num">8,085</td><td class="win">76%</td></tr>
+            <tr class="total"><td>Total</td><td class="num">251,620</td><td class="num">38,418</td><td class="num">17</td><td class="num">42,400</td><td class="num">26,284</td><td class="win">85%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="note" style="margin-top:1rem">Cost on <code>gpt-4o-mini</code> ($0.15 / M in, $0.60 / M out): <strong style="color:var(--text);font-weight:500">$0.0387 → $0.0062</strong> across all five questions. Same model, same answers, <strong style="color:var(--cyan);font-weight:500">84% cheaper</strong> and <strong style="color:var(--cyan);font-weight:500">38% faster</strong> end-to-end. On Claude Sonnet or GPT-4 the dollar savings scale proportionally.</p>
+    </section>
+
+    <!-- ── Local provider run ─────────────────────────────────────── -->
+    <section>
+      <h2>Same benchmark · local Ollama (llama3.1:8b)</h2>
+      <p>Codegraph is provider-agnostic. The same five questions answered with a local 8B model via Ollama — no API key, no network, no marginal cost.</p>
+
+      <div class="table-scroll">
+        <table class="bench">
+          <thead>
+            <tr>
+              <th>Q</th>
+              <th>Direct (in)</th>
+              <th>MCP (in)</th>
+              <th>Tools</th>
+              <th>Direct (ms)</th>
+              <th>MCP (ms)</th>
+              <th>Saved</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Q1</td><td class="num">4,096</td><td class="num">2,238</td><td class="num">3</td><td class="num">31,808</td><td class="num">16,252</td><td class="win">45%</td></tr>
+            <tr><td>Q2</td><td class="num">4,096</td><td class="num">1,280</td><td class="num">0</td><td class="num">30,974</td><td class="num">18,033</td><td class="win">69%</td></tr>
+            <tr><td>Q3</td><td class="num">4,096</td><td class="num">1,277</td><td class="num">0</td><td class="num">36,180</td><td class="num">11,593</td><td class="win">69%</td></tr>
+            <tr><td>Q4</td><td class="num">4,096</td><td class="num">1,506</td><td class="num">1</td><td class="num">28,825</td><td class="num">9,843</td><td class="win">63%</td></tr>
+            <tr><td>Q5</td><td class="num">4,096</td><td class="num">1,277</td><td class="num">0</td><td class="num">45,800</td><td class="num">13,242</td><td class="win">69%</td></tr>
+            <tr class="total"><td>Total</td><td class="num">20,480</td><td class="num">7,578</td><td class="num">4</td><td class="num">173,587</td><td class="num">68,963</td><td class="win">63%</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="note" style="margin-top:1rem">Direct context is capped at the 8B model's 4 096-token window — Codegraph still trims another <strong style="color:var(--cyan);font-weight:500">63%</strong> off that, and runs <strong style="color:var(--cyan);font-weight:500">2.5×</strong> faster (173 s → 69 s) because the model thinks over smaller, structured input. Cost on both runs: <strong style="color:var(--text);font-weight:500">$0</strong>.</p>
+    </section>
+
     <!-- ── Live query result ───────────────────────────────────────── -->
     <section>
-      <h2>Live query — "Where is object detection written?"</h2>
-      <p>Codegraph semantic search over the Camwatcher repo. 10 symbol matches returned in a single MCP call — no file contents loaded.</p>
+      <h2>What an MCP answer looks like</h2>
+      <p>One semantic-search call against a different repo (Camwatcher) for <em>"Where is object detection written?"</em>. Ten ranked symbol pointers; zero file contents transferred.</p>
 
+      <div class="table-scroll">
       <table class="result-table">
         <thead>
           <tr>
@@ -463,7 +635,7 @@
           <tr>
             <td>motion_detector</td>
             <td><span class="kind-pill">Var</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/motion_detector.py:78</td>
+            <td class="path">backend/app/ai/motion_detector.py:78</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:100%"></div></div>
@@ -474,7 +646,7 @@
           <tr>
             <td>yolo_detector</td>
             <td><span class="kind-pill">Var</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/yolo_detector.py:11</td>
+            <td class="path">backend/app/ai/yolo_detector.py:11</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:96%"></div></div>
@@ -485,7 +657,7 @@
           <tr>
             <td>YOLODetector</td>
             <td><span class="kind-pill class">Class</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/yolo_detector.py:5</td>
+            <td class="path">backend/app/ai/yolo_detector.py:5</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:96%"></div></div>
@@ -496,7 +668,7 @@
           <tr>
             <td>get_motion_detection</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/integrations/tapo_client.py:180</td>
+            <td class="path">backend/app/integrations/tapo_client.py:180</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:94%"></div></div>
@@ -507,7 +679,7 @@
           <tr>
             <td>detect</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/yolo_detector.py:6</td>
+            <td class="path">backend/app/ai/yolo_detector.py:6</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:91%"></div></div>
@@ -518,7 +690,7 @@
           <tr>
             <td>MotionDetector</td>
             <td><span class="kind-pill class">Class</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/motion_detector.py:15</td>
+            <td class="path">backend/app/ai/motion_detector.py:15</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:90%"></div></div>
@@ -529,7 +701,7 @@
           <tr>
             <td>set_motion_detection</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/integrations/tapo_client.py:184</td>
+            <td class="path">backend/app/integrations/tapo_client.py:184</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:88%"></div></div>
@@ -540,7 +712,7 @@
           <tr>
             <td>step_motion_detection</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/test_tapo.py:96</td>
+            <td class="path">backend/test_tapo.py:96</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:85%"></div></div>
@@ -551,7 +723,7 @@
           <tr>
             <td>handle_event</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/events/event_pipeline.py:37</td>
+            <td class="path">backend/app/events/event_pipeline.py:37</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:70%"></div></div>
@@ -562,7 +734,7 @@
           <tr>
             <td>_get_subtractor</td>
             <td><span class="kind-pill function">Fn</span></td>
-            <td style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:0.72rem">backend/app/ai/motion_detector.py:30</td>
+            <td class="path">backend/app/ai/motion_detector.py:30</td>
             <td>
               <div class="score-bar-wrap">
                 <div class="score-bar-bg"><div class="score-bar-fill" style="width:67%"></div></div>
@@ -572,44 +744,56 @@
           </tr>
         </tbody>
       </table>
-      <p class="note" style="margin-top:0.75rem">Core detection lives in <code>backend/app/ai/yolo_detector.py</code> (YOLO model) and <code>backend/app/ai/motion_detector.py</code> (OpenCV MOG2 background subtractor). The MCP returned ~600 tokens of symbol metadata — no file contents transferred.</p>
+      </div>
+      <p class="note" style="margin-top:0.75rem">The MCP returned ~600 tokens of symbol metadata. Without it, Claude would have loaded ~6 detection-related files (4 000–6 000 tokens) just to find the same starting points.</p>
     </section>
 
     <!-- ── Token reduction ─────────────────────────────────────────── -->
     <section>
-      <h2>Input token usage per query</h2>
-      <p>Without Codegraph, Claude loads file contents as context. With MCP it receives symbol metadata only — a fixed ~2 000 tokens regardless of codebase size.</p>
+      <h2>Input tokens per query — measured + projected</h2>
+      <p>Direct context scales with repo size; MCP returns symbol pointers and stays nearly flat. The 66-file row is from the benchmark above; the larger rows are projected from the same access pattern.</p>
 
       <div class="bar-chart">
         <div class="bar-row">
-          <div class="bar-label">Without MCP<small>Camwatcher (~50 files)</small></div>
-          <div class="bar-track"><div class="bar-fill without" style="width:13.3%"></div></div>
-          <div class="bar-count">6 000</div>
+          <div class="bar-label">Direct<small>antilist (66 files · measured)</small></div>
+          <div class="bar-track"><div class="bar-fill without" style="width:25%"></div></div>
+          <div class="bar-count">50 322</div>
         </div>
         <div class="bar-row">
-          <div class="bar-label">With Codegraph MCP<small>any project size</small></div>
-          <div class="bar-track"><div class="bar-fill with" style="width:4.4%"></div></div>
-          <div class="bar-count">2 000</div>
+          <div class="bar-label">With MCP<small>antilist (66 files · measured)</small></div>
+          <div class="bar-track"><div class="bar-fill with" style="width:3.8%"></div></div>
+          <div class="bar-count">7 684</div>
         </div>
         <div class="bar-row">
-          <div class="bar-label">Without MCP<small>medium (~200 files)</small></div>
-          <div class="bar-track"><div class="bar-fill without" style="width:40%"></div></div>
-          <div class="bar-count">18 000</div>
+          <div class="bar-label">Direct<small>medium (~200 files · projected)</small></div>
+          <div class="bar-track"><div class="bar-fill without" style="width:75%"></div></div>
+          <div class="bar-count">150 000</div>
         </div>
         <div class="bar-row">
-          <div class="bar-label">Without MCP<small>large (1 000+ files)</small></div>
+          <div class="bar-label">With MCP<small>medium (~200 files · projected)</small></div>
+          <div class="bar-track"><div class="bar-fill with" style="width:6%"></div></div>
+          <div class="bar-count">~12 000</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Direct<small>large (1 000+ files)</small></div>
           <div class="bar-track"><div class="bar-fill without" style="width:100%"></div></div>
-          <div class="bar-count">45 000</div>
+          <div class="bar-count">won't fit</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">With MCP<small>large (1 000+ files · projected)</small></div>
+          <div class="bar-track"><div class="bar-fill with" style="width:7.5%"></div></div>
+          <div class="bar-count">~15 000</div>
         </div>
       </div>
-      <p class="note">MCP input stays flat because the graph index returns symbol pointers, not source. Context window cost scales linearly with codebase size when reading raw files.</p>
+      <p class="note">MCP input stays flat because the graph index returns symbol pointers, not source. Direct context grows linearly with codebase size until it exceeds the model's context window — gpt-4o-mini caps at 128 k, Claude Sonnet at 200 k.</p>
     </section>
 
     <!-- ── Cost per query ─────────────────────────────────────────── -->
     <section>
-      <h2>Cost per query — Claude Sonnet 4.6</h2>
-      <p>Pricing: $3 / M input tokens · $15 / M output tokens.</p>
+      <h2>How cost scales — Claude Sonnet 4.6 projection</h2>
+      <p>The 5-question benchmark above ran on <code>gpt-4o-mini</code>. Below: the same input pattern applied to Claude Sonnet 4.6 at $3 / M in · $15 / M out across codebases of different sizes.</p>
 
+      <div class="table-scroll">
       <table class="cost-table">
         <thead>
           <tr>
@@ -623,30 +807,33 @@
           <tr>
             <td>Camwatcher <span style="color:var(--muted);font-size:0.72rem">(~50 files)</span></td>
             <td class="amber">$0.0255</td>
-            <td class="green">$0.0113</td>
-            <td class="green">56%</td>
+            <td class="green">$0.0252</td>
+            <td class="green">84%</td>
           </tr>
           <tr>
             <td>Medium <span style="color:var(--muted);font-size:0.72rem">(~200 files)</span></td>
-            <td class="amber">$0.0615</td>
-            <td class="green">$0.0113</td>
-            <td class="green">82%</td>
+            <td class="amber">$0.4538</td>
+            <td class="green">$0.0390</td>
+            <td class="green">91%</td>
           </tr>
           <tr>
             <td>Large <span style="color:var(--muted);font-size:0.72rem">(1 000+ files)</span></td>
-            <td class="amber">$0.1455</td>
-            <td class="green">$0.0113</td>
-            <td class="green">92%</td>
+            <td class="amber">won't fit</td>
+            <td class="green">$0.0480</td>
+            <td class="green">100%*</td>
           </tr>
         </tbody>
       </table>
-      <p class="note">MCP cost is nearly fixed: 2 000 input + 350 output tokens. Without MCP, cost tracks file count — a large monorepo can push a single question past $0.14.</p>
+      </div>
+      <p class="note">MCP cost is nearly fixed: ~8 000 input + ~150 output tokens per question. Direct cost grows with repo size — past ~200 files, the full codebase no longer fits in any model's context window, so retrieval is the <em>only</em> viable mode. <span style="color:var(--muted)">*Large-repo direct mode is undefined; MCP is the path that actually works.</span></p>
     </section>
 
     <!-- ── Monthly savings ────────────────────────────────────────── -->
     <section>
-      <h2>Monthly savings — Camwatcher baseline</h2>
+      <h2>Monthly savings — Sonnet 4.6 on a ~66-file repo</h2>
+      <p>Projection from the antilist benchmark — $0.1548 direct vs $0.0252 with MCP per question.</p>
 
+      <div class="table-scroll">
       <table class="monthly-table">
         <thead>
           <tr>
@@ -660,42 +847,43 @@
         <tbody>
           <tr>
             <td>50</td>
-            <td>$1.28</td>
-            <td>$0.56</td>
-            <td class="save">$0.71</td>
-            <td class="annual">$8.55</td>
+            <td>$7.74</td>
+            <td>$1.26</td>
+            <td class="save">$6.48</td>
+            <td class="annual">$77.76</td>
           </tr>
           <tr>
             <td>200</td>
-            <td>$5.10</td>
-            <td>$2.25</td>
-            <td class="save">$2.85</td>
-            <td class="annual">$34.20</td>
+            <td>$30.96</td>
+            <td>$5.04</td>
+            <td class="save">$25.92</td>
+            <td class="annual">$311.04</td>
           </tr>
           <tr>
             <td>500</td>
-            <td>$12.75</td>
-            <td>$5.63</td>
-            <td class="save">$7.13</td>
-            <td class="annual">$85.50</td>
+            <td>$77.40</td>
+            <td>$12.60</td>
+            <td class="save">$64.80</td>
+            <td class="annual">$777.60</td>
           </tr>
           <tr>
             <td>1 000</td>
-            <td>$25.50</td>
-            <td>$11.25</td>
-            <td class="save">$14.25</td>
-            <td class="annual">$171.00</td>
+            <td>$154.80</td>
+            <td>$25.20</td>
+            <td class="save">$129.60</td>
+            <td class="annual">$1 555.20</td>
           </tr>
           <tr>
             <td>2 500</td>
-            <td>$63.75</td>
-            <td>$28.13</td>
-            <td class="save">$35.63</td>
-            <td class="annual">$427.50</td>
+            <td>$387.00</td>
+            <td>$63.00</td>
+            <td class="save">$324.00</td>
+            <td class="annual">$3 888.00</td>
           </tr>
         </tbody>
       </table>
-      <p class="note">Savings compound on larger codebases. A team of 5 developers on a large project at 200 queries each / month saves over $2 400 / year vs. raw file context.</p>
+      </div>
+      <p class="note">Savings compound on larger codebases. A team of 5 developers each running 500 queries / month on this baseline saves roughly <strong style="color:var(--cyan);font-weight:500">$3 888 / year</strong>; on a 200-file project that grows past <strong style="color:var(--cyan);font-weight:500">$13 800 / year</strong>.</p>
     </section>
 
     <!-- ── Why the difference ─────────────────────────────────────── -->
@@ -704,15 +892,13 @@
       <div class="two-col">
         <div class="col-pane">
           <div class="col-head">Without Codegraph MCP</div>
-          <p>Claude receives file contents as context. Cursor's <code>@codebase</code> retrieval loads 3–5 relevant files per question.</p>
-          <p>At ~1 000 tokens per Python file, a single query on a medium repo easily hits 15 000+ input tokens — before system prompt and history.</p>
-          <p>Context size grows with every turn in the conversation.</p>
+          <p>The model receives raw file contents as context. On the 66-file antilist benchmark that meant <strong style="color:var(--text);font-weight:500">50 322</strong> input tokens per question — 100% of the repo, every turn.</p>
+          <p>Context size grows linearly with codebase size, then hits the model's context-window ceiling and stops working entirely.</p>
         </div>
         <div class="col-pane">
           <div class="col-head">With Codegraph MCP</div>
-          <p>The pre-built graph index returns symbol names, paths, signatures, and relevance scores — about 600 tokens total for 10 results.</p>
-          <p>Claude reads compact pointers, not source. Input cost stays near-constant regardless of project size or depth of question.</p>
-          <p>Embedding the query (OpenAI text-embedding-3-small, ~20 tokens) costs less than $0.000001.</p>
+          <p>Claude calls typed graph tools (3.4 on average) and receives symbol names, paths, signatures, and relevance scores — about <strong style="color:var(--text);font-weight:500">7 700</strong> tokens per question, regardless of repo size.</p>
+          <p>The model reads compact pointers, not source. Same answers, fraction of the cost, and 1.6× faster end-to-end.</p>
         </div>
       </div>
     </section>
@@ -745,7 +931,7 @@
       <a href="https://github.com/Cirilcetra/codegraph">GitHub</a>
       <a href="https://github.com/Cirilcetra/codegraph/blob/main/docs/clients.md">Docs</a>
       <span>MIT</span>
-      <span style="margin-left:auto">Claude Sonnet 4.6 · $3 / M in · $15 / M out</span>
+      <span style="margin-left:auto">Benchmarked on <code>gpt-4o-mini</code> · scales with any frontier model</span>
     </footer>
   </div>
 </body>

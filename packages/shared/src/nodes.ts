@@ -50,6 +50,58 @@ export interface VariableNode extends BaseNode {
   kind: "Variable";
 }
 
+// Phase 1 — meaning layer nodes
+export interface DocumentNode extends BaseNode {
+  kind: "Document";
+  /** e.g. "readme" | "guide" | "api" | "changelog" | "contributing" | "agents" */
+  docType: string;
+  /** Heading breadcrumb, e.g. "Installation > Prerequisites" */
+  headingPath: string;
+  /** Section body text (capped at 2000 chars for storage). */
+  section: string;
+}
+
+export interface FeatureNode extends BaseNode {
+  kind: "Feature";
+  /** LLM-generated one-sentence description of what this feature does. */
+  featurePurpose: string;
+  /** ID of the most central symbol node (highest fanIn) in this cluster. */
+  centroidNodeId: string;
+}
+
+// Phase 2 Week 3 — git history nodes
+export interface CommitNode extends BaseNode {
+  kind: "Commit";
+  /** Full 40-char SHA. */
+  sha: string;
+  authorEmail: string;
+  /** Unix epoch seconds. */
+  committedAt: number;
+}
+
+export interface AuthorNode extends BaseNode {
+  kind: "Author";
+  authorEmail: string;
+}
+
+// Phase 2 Week 5 — memory nodes
+export type MemoryKind = "decision" | "gotcha" | "context" | "personal";
+
+export interface MemoryNode extends BaseNode {
+  kind: "Memory";
+  memoryKind: MemoryKind;
+  /** Origin of the memory: "chat" | "decision-file" | "manual". */
+  source: string;
+  /** Full distilled prose content. */
+  content: string;
+  /** Original chat session id, if captured from a transcript. */
+  chatId: string;
+  /** ISO-8601 creation timestamp. */
+  createdAt: string;
+  /** ID of a newer memory that supersedes this one. */
+  supersededBy: string;
+}
+
 export type GraphNode =
   | FileNode
   | FunctionNode
@@ -57,7 +109,12 @@ export type GraphNode =
   | InterfaceNode
   | ComponentNode
   | RouteNode
-  | VariableNode;
+  | VariableNode
+  | DocumentNode
+  | FeatureNode
+  | CommitNode
+  | AuthorNode
+  | MemoryNode;
 
 /**
  * Subset of node fields used for embeddings. The embedder pulls these

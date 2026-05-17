@@ -25,5 +25,8 @@ export default defineConfig({
     "@codegraph/llm-router",
     "@codegraph/ingestion",
     "@codegraph/mcp-server",
+    "@codegraph/slm-orchestrator",
   ],
+  // graphology is an optional runtime dep used only when enableFeatureClustering=true
+  external: ["graphology", "graphology-communities-louvain"],
 });

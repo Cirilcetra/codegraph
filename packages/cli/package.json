@@ -1,6 +1,6 @@
 {
   "name": "@leanlabsinnov/codegraph",
-  "version": "0.1.8",
+  "version": "1.1.10",
   "description": "Live, queryable knowledge graph for your codebase. Indexes JS/TS into an embedded graph DB with embeddings and exposes an MCP server Claude Code and Cursor can call.",
   "keywords": [
     "mcp",
@@ -14,10 +14,13 @@
   ],
   "license": "MIT",
   "author": "Ciril Cyriac",
-  "homepage": "https://github.com/leanlabsinnov/codegraph",
+  "homepage": "https://codegraphai.vercel.app/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/leanlabsinnov/codegraph.git"
+    "url": "https://github.com/Cirilcetra/codegraph.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Cirilcetra/codegraph/issues"
   },
   "type": "module",
   "main": "./dist/index.js",
@@ -75,6 +78,7 @@
     "@codegraph/llm-router": "workspace:*",
     "@codegraph/mcp-server": "workspace:*",
     "@codegraph/shared": "workspace:*",
+    "@codegraph/slm-orchestrator": "workspace:*",
     "tsup": "^8.4.0",
     "typescript": "^5.8.3"
   }

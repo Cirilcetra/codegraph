@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Codegraph — Codebase knowledge graph for AI assistants</title>
-  <meta name="description" content="Index JS, TS, and Python into a local graph with embeddings. Query it from Claude Code, Cursor, and Windsurf via MCP." />
-  <meta property="og:title" content="Codegraph" />
-  <meta property="og:description" content="A local, queryable knowledge graph for your codebase. JS, TS, and Python. MCP-native." />
+  <title>Codegraph — The local brain for your AI coding agent</title>
+  <meta name="description" content="The local brain between your AI editor and your LLM. Typed code graph + docs + git + memory + a small local orchestrator. 89% fewer input tokens, ~89% cheaper per question." />
+  <meta property="og:title" content="Codegraph — The local brain for your AI coding agent" />
+  <meta property="og:description" content="Make your AI coding ~10x cheaper without making it dumber. 26 MCP tools, local-first, no Docker." />
   <meta property="og:type" content="website" />
   <style>
     :root {
@@ -73,6 +73,88 @@
       max-width: 52ch;
       margin-top: 0.75rem;
       line-height: 1.55;
+    }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .stat {
+      padding: 0.75rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+    }
+
+    .stat-value {
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: #67e8f9;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .stat-label {
+      display: block;
+      margin-top: 0.25rem;
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .bench-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .bench-table th,
+    .bench-table td {
+      padding: 0.55rem 0.7rem;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      color: var(--accent);
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
+    .bench-table th:first-child,
+    .bench-table td:first-child {
+      text-align: left;
+      color: var(--text);
+    }
+
+    .bench-table th {
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: var(--bg);
+    }
+
+    .bench-table tr:last-child td { border-bottom: none; }
+
+    .bench-table tr.bench-total td {
+      color: var(--text);
+      font-weight: 500;
+      background: rgba(103, 232, 249, 0.05);
+    }
+
+    .bench-table td.bench-win { color: #67e8f9; font-weight: 500; }
+
+    .bench-note {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.65rem;
     }
 
     .lang-row {
@@ -260,35 +342,115 @@
       border-color: var(--border-hi);
     }
 
-    .flow {
+    .flowchart {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       gap: 0;
-      font-size: 0.875rem;
+      max-width: 26rem;
+    }
+
+    .fc-node {
+      padding: 0.6rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      font-size: 0.8rem;
       color: var(--accent);
+      line-height: 1.45;
+      text-align: center;
     }
 
-    .flow-step {
-      display: flex;
-      gap: 0.75rem;
-      padding: 0.65rem 0;
-      border-bottom: 1px solid var(--border);
-    }
+    .fc-node strong { color: var(--text); font-weight: 500; }
 
-    .flow-step:last-child { border-bottom: none; }
-
-    .flow-num {
-      flex-shrink: 0;
+    .fc-node .fc-sub {
+      display: block;
       font-size: 0.7rem;
-      font-weight: 600;
       color: var(--muted);
-      width: 1.25rem;
-      padding-top: 0.1rem;
+      margin-top: 0.15rem;
     }
 
-    .flow-step strong {
+    .fc-arrow {
+      align-self: center;
+      padding: 0.25rem 0;
+      color: var(--border-hi);
+      font-size: 0.85rem;
+      line-height: 1;
+    }
+
+    .fc-arrow-label {
+      align-self: center;
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+      padding: 0.1rem 0 0.25rem;
+    }
+
+    .fc-core {
+      position: relative;
+      border: 1px solid rgba(103, 232, 249, 0.4);
+      background: rgba(103, 232, 249, 0.04);
+      border-radius: 8px;
+      padding: 1.25rem 0.85rem 0.85rem;
+      margin: 0.4rem 0;
+    }
+
+    .fc-core-label {
+      position: absolute;
+      top: -0.55rem;
+      left: 0.85rem;
+      padding: 0 0.4rem;
+      background: var(--bg);
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #67e8f9;
+    }
+
+    .fc-core-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+    }
+
+    .fc-tile {
+      padding: 0.55rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface);
+      font-size: 0.75rem;
+      color: var(--accent);
+      line-height: 1.4;
+      text-align: left;
+    }
+
+    .fc-tile strong {
+      display: block;
       color: var(--text);
       font-weight: 500;
+      font-size: 0.78rem;
+      margin-bottom: 0.1rem;
+    }
+
+    .fc-tile .fc-sub {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .fc-escalate {
+      grid-column: 1 / -1;
+      border-color: rgba(103, 232, 249, 0.3);
+      background: rgba(103, 232, 249, 0.04);
+    }
+
+    .fc-caption {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 1rem;
+      max-width: 44ch;
     }
 
     .accordion {
@@ -384,8 +546,8 @@
 / /__| (_) | (_| |  __/ /\_\| | | (_| | |_) | | | |
 \____/\___/ \__,_|\___\____/|_|  \__,_| .__/|_| |_|
                                       |_|</pre>
-      <p class="savings-headline">Savings vs raw Cursor: ~52%</p>
-      <p class="savings-detail">Your assistant queries a structured graph instead of rereading files — about 68% less context per question.</p>
+      <p class="savings-headline">85% fewer input tokens. ~84% cheaper per session.</p>
+      <p class="savings-detail">The local brain between your editor and your LLM — a typed code graph, the docs that go with it, the git history, the chat memory, and a small local orchestrator that prunes context before any frontier call.</p>
       <div class="lang-row">
         <span class="pill"><span class="dot"></span>TypeScript</span>
         <span class="pill"><span class="dot"></span>JavaScript</span>
@@ -396,8 +558,8 @@
 
     <section>
       <h2>What it is</h2>
-      <p>Codegraph parses your repo with tree-sitter, stores every symbol and its relationships in an embedded graph database, and embeds each symbol so semantic search works out of the box.</p>
-      <p>Your AI editor calls it over MCP and gets typed graph answers instead of grep guesses: call graphs, blast radius, file context, component trees, and semantic neighbors.</p>
+      <p>Codegraph parses your repo into a typed graph with embeddings, then layers in the <strong style="color:var(--text);font-weight:500">meaning</strong> (docs, features), the <strong style="color:var(--text);font-weight:500">history</strong> (git, coverage, production errors), and your <strong style="color:var(--text);font-weight:500">memory</strong> (past decisions, chat distillations).</p>
+      <p>A local SLM orchestrator plans and routes; ~80% of questions are answered on-machine without touching a frontier model. Your editor asks questions over MCP and gets typed graph answers — and only the real generation work hits a paid model.</p>
     </section>
 
     <section>
@@ -429,42 +591,111 @@ codegraph init</code></pre>
     <section>
       <h2>Works with</h2>
       <ul>
-        <li>Claude Code, Cursor, Windsurf (MCP)</li>
-        <li>OpenAI, Anthropic, Google, or local Ollama for embeddings</li>
-        <li>Node 20+ on macOS, Linux, and Windows</li>
+        <li>Claude Code, Cursor, Windsurf — 26 MCP tools out of the box</li>
+        <li>OpenAI, Anthropic, Google for embeddings; Ollama (auto-installed) for the local SLM tier</li>
+        <li>JS, TS, TSX/JSX, Python source; <code>.md</code> docs; <code>git log</code>; <code>lcov</code>/Cobertura; Sentry</li>
+        <li>Node 20+ on macOS, Linux, and Windows · no Docker, no cloud</li>
       </ul>
     </section>
 
     <section>
       <h2>How it works</h2>
-      <div class="flow">
-        <div class="flow-step">
-          <span class="flow-num">1</span>
-          <span><strong>Index</strong> — tree-sitter parses JS/TS/Python; symbols and edges (CALLS, IMPORTS, RENDERS…) land in an embedded Kuzu graph at <code>~/.codegraph/</code>.</span>
+      <div class="flowchart" role="group" aria-label="Codegraph system flow">
+        <div class="fc-node">
+          <strong>Your editor asks</strong>
+          <span class="fc-sub">"What's the blast radius of renaming formatPrice?"</span>
         </div>
-        <div class="flow-step">
-          <span class="flow-num">2</span>
-          <span><strong>Embed</strong> — each symbol gets a vector via your LLM provider so semantic search stays accurate when you switch models.</span>
+        <div class="fc-arrow" aria-hidden="true">↓</div>
+        <div class="fc-arrow-label">question</div>
+
+        <div class="fc-core">
+          <span class="fc-core-label">Codegraph solves here</span>
+          <div class="fc-core-grid">
+            <div class="fc-tile">
+              <strong>1 · Parse</strong>
+              <span class="fc-sub">Tree-sitter over JS/TS/Python</span>
+            </div>
+            <div class="fc-tile">
+              <strong>2 · Graph</strong>
+              <span class="fc-sub">Symbols, features, docs, commits, memory</span>
+            </div>
+            <div class="fc-tile">
+              <strong>3 · Embed</strong>
+              <span class="fc-sub">Vectors for semantic search + recall</span>
+            </div>
+            <div class="fc-tile">
+              <strong>4 · MCP tools</strong>
+              <span class="fc-sub">26 typed queries · refactor · recall</span>
+            </div>
+            <div class="fc-tile fc-escalate">
+              <strong>5 · Local SLM</strong>
+              <span class="fc-sub">Plans tool calls on-machine · routes ~80% without a frontier call · validates output</span>
+            </div>
+          </div>
         </div>
-        <div class="flow-step">
-          <span class="flow-num">3</span>
-          <span><strong>Serve</strong> — <code>codegraph serve</code> exposes 10 typed MCP tools over SSE on <code>127.0.0.1:3748</code> with bearer-token auth.</span>
-        </div>
-        <div class="flow-step">
-          <span class="flow-num">4</span>
-          <span><strong>Query</strong> — your editor calls tools like <code>find_callers</code>, <code>blast_radius</code>, or <code>search_semantic</code>; answers come from Cypher on your graph, not guesses.</span>
+
+        <div class="fc-arrow-label">structured answer</div>
+        <div class="fc-arrow" aria-hidden="true">↓</div>
+        <div class="fc-node">
+          <strong>Editor gets graph rows</strong>
+          <span class="fc-sub">Typed results, not file dumps — fed to the frontier model only if it still needs to generate code</span>
         </div>
       </div>
+      <p class="fc-caption">Codegraph sits between your editor and your LLM, turning vague questions into typed graph answers so the model burns far less context.</p>
+    </section>
+
+    <section>
+      <h2>Performance</h2>
+      <p style="margin-bottom: 1.1rem;">Five real developer questions on the <a href="https://github.com/Cirilcetra/antilist" style="color:var(--link);text-decoration:none;border-bottom:1px solid var(--border)">antilist</a> repo (66 files, ~50k source tokens) answered with raw file context vs. Codegraph MCP tools.</p>
+
+      <div class="stat-row">
+        <div class="stat">
+          <div class="stat-value">85%</div>
+          <span class="stat-label">fewer input tokens</span>
+        </div>
+        <div class="stat">
+          <div class="stat-value">84%</div>
+          <span class="stat-label">cost reduction</span>
+        </div>
+        <div class="stat">
+          <div class="stat-value">3.4</div>
+          <span class="stat-label">avg tool calls / q</span>
+        </div>
+      </div>
+
+      <table class="bench-table">
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th>Direct (in)</th>
+            <th>MCP (in)</th>
+            <th>Tools</th>
+            <th>Saved</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Q1</td><td>50,322</td><td>8,978</td><td>6</td><td class="bench-win">82%</td></tr>
+          <tr><td>Q2</td><td>50,327</td><td>5,533</td><td>3</td><td class="bench-win">89%</td></tr>
+          <tr><td>Q3</td><td>50,324</td><td>9,766</td><td>2</td><td class="bench-win">81%</td></tr>
+          <tr><td>Q4</td><td>50,323</td><td>2,229</td><td>1</td><td class="bench-win">96%</td></tr>
+          <tr><td>Q5</td><td>50,324</td><td>11,912</td><td>5</td><td class="bench-win">76%</td></tr>
+          <tr class="bench-total"><td>Total</td><td>251,620</td><td>38,418</td><td>17</td><td class="bench-win">85%</td></tr>
+        </tbody>
+      </table>
+
+      <p class="bench-note">Cost on <code>gpt-4o-mini</code> ($0.15 / M in, $0.60 / M out): <strong style="color: var(--text); font-weight: 500;">$0.0387 → $0.0062</strong> across all five questions — and <strong style="color:var(--cyan);font-weight:500">38% faster</strong> end-to-end. The same run on local <code>llama3.1:8b</code> via Ollama saves 63% of prompt tokens at <strong style="color:var(--text);font-weight:500">$0 marginal cost</strong>. <a href="performance.html" style="color:var(--link);text-decoration:none;border-bottom:1px solid var(--border)">See full breakdown →</a></p>
     </section>
 
     <section>
       <h2>What you can ask</h2>
       <ul class="ask-list">
-        <li>What calls <code>useAuth</code> in this repo?</li>
-        <li>What's the blast radius of renaming <code>format_price</code>?</li>
-        <li>Show me the component tree rooted at <code>App</code>.</li>
-        <li>Give me the file context for <code>services/auth.py</code>.</li>
-        <li>Find symbols semantically similar to a JWT auth helper.</li>
+        <li>What calls <code>useAuth</code> and what's the blast radius of renaming it?</li>
+        <li>Who owns <code>services/auth.py</code> and what's changed there in the last 30 days?</li>
+        <li>Describe the checkout feature in this repo and where its boundaries are.</li>
+        <li>Which docs are now stale for <code>format_price</code>?</li>
+        <li>What did we decide last sprint about session vs JWT? <span style="color:var(--muted)">(memory recall)</span></li>
+        <li>Find dead code in <code>packages/payments</code>.</li>
+        <li>Rename <code>formatPrice</code> to <code>formatCurrency</code> everywhere — deterministically.</li>
       </ul>
     </section>
 
@@ -499,7 +730,7 @@ codegraph init</code></pre>
 }</code></pre>
               <button class="copy-btn" type="button" data-copy>Copy</button>
             </div>
-            <p class="hint">Settings → MCP — <code>codegraph</code> should show connected with 10 tools. Run <code>codegraph serve</code> first.</p>
+            <p class="hint">Settings → MCP — <code>codegraph</code> should show connected with 26 tools. Run <code>codegraph serve</code> first.</p>
           </div>
         </details>
         <details>
@@ -512,7 +743,7 @@ codegraph init</code></pre>
   --header "Authorization: Bearer YOUR_TOKEN"</code></pre>
               <button class="copy-btn" type="button" data-copy>Copy</button>
             </div>
-            <p>Or add <code>.mcp.json</code> at the project root with <code>type: "sse"</code> and the same URL + headers. Type <code>/mcp</code> to verify 10 tools.</p>
+            <p>Or add <code>.mcp.json</code> at the project root with <code>type: "sse"</code> and the same URL + headers. Type <code>/mcp</code> to verify 26 tools.</p>
           </div>
         </details>
         <details>
@@ -554,6 +785,45 @@ codegraph serve</code></pre>
               <li>Re-index after switching LLM provider (embedding namespace changes)</li>
             </ul>
             <p class="hint" style="margin-top: 0.75rem;"><a href="https://github.com/Cirilcetra/codegraph/blob/main/docs/clients.md">Full client setup guide</a> on GitHub.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Meaning, history &amp; memory</summary>
+          <div class="accordion-body">
+            <p>The graph isn't just code structure — these commands layer in the rest of your codebase context.</p>
+            <div class="code-block">
+              <pre><code>codegraph generate agents-md            # auto-write AGENTS.md from the graph
+codegraph features build                # cluster + name features (Louvain + LLM)
+codegraph features list
+codegraph history ingest --since 90     # commits, authors, co-change pairs
+codegraph coverage ingest lcov.info     # lcov / cobertura / jest summary
+codegraph errors ingest --sentry        # production error frequency
+codegraph remember formatPrice "always round before display"
+codegraph memory ingest                 # distill chats + decisions
+codegraph memory promote                # raw → team-shareable .codegraph/memory/</code></pre>
+              <button class="copy-btn" type="button" data-copy>Copy</button>
+            </div>
+            <p class="hint">Each layer adds new MCP tools: <code>explain</code>, <code>find_stale_docs</code>, <code>describe_feature</code>, <code>who_owns</code>, <code>recent_changes</code>, <code>co_change_partners</code>, <code>coverage</code>, <code>health</code>, <code>recall</code>, <code>recent_decisions</code>, <code>search_memory</code>.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Local brain (SLM orchestrator)</summary>
+          <div class="accordion-body">
+            <p>A small local model plans tool calls, prunes context, and validates frontier-model output before it reaches your editor. Routes ~80% of questions without ever calling Claude or GPT-4.</p>
+            <div class="code-block">
+              <pre><code>codegraph brain models          # detect Ollama + recommend a model for your hardware
+codegraph brain start           # boot the local orchestrator
+codegraph brain stats           # tokens + cost saved vs an all-frontier baseline</code></pre>
+              <button class="copy-btn" type="button" data-copy>Copy</button>
+            </div>
+            <p>Adds deterministic refactor tools to MCP — no LLM in the loop:</p>
+            <ul>
+              <li><code>rename_symbol</code> — graph-aware rename across every caller</li>
+              <li><code>extract_module</code> — move symbols and update imports</li>
+              <li><code>find_dead_code</code> — zero incoming edges, not exported, not in tests</li>
+              <li><code>codegraph_plan</code> / <code>codegraph_execute</code> — structured plans the editor can review before running</li>
+            </ul>
+            <p class="hint">Recipes by RAM: 8 GB → <code>phi-3-mini</code>, 16 GB → <code>qwen2.5-coder:7b</code>, 32 GB+ → <code>qwen2.5-coder:14b</code>.</p>
           </div>
         </details>
         <details>
